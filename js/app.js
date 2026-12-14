@@ -167,6 +167,8 @@ function restoreControlsFromState() {
     document.getElementById('virtualCurrentBall').textContent = label;
     document.getElementById('recentBallsList').innerHTML = state.drawnBalls.slice(-5).reverse()
       .map(b => `<span class="mini-ball">${getLetterForNumber(b)}-${b}</span>`).join('');
+    const podiumRestore = document.getElementById('podiumBall');
+    if (podiumRestore) podiumRestore.textContent = label;
   }
   if (state.salesLocked) {
     document.getElementById('cabinaStatusText').textContent = 'Venta cerrada · Sorteo en curso.';
@@ -327,13 +329,139 @@ function renderMasterBoard() {
   board.innerHTML = html;
 }
 
-function drawNextBall() {
-  if (!state.salesLocked) {
-    state.salesLocked = true;
-    document.getElementById('cabinaStatusText').textContent = 'Venta cerrada · Sorteo en curso.';
-  }
-  if (state.drawnBalls.length >= 75) return;
+/* ================= TOMBOLA =================
+   Esfera de cristal con las 75 bolas mezclandose en vivo (canvas).
+   Al sacar bola: la tombola gira fuerte, la bola elegida sale por el
+   canal de recorrido frente al usuario y llega al pedestal en grande. */
+const tombola = {
+  balls: [],
+  raf: null,
+  ctx: null,
+  agitation: 1,       // 1 = mezcla normal, sube al sortear
+  animating: false,
+  W: 340, H: 340, CX: 170, CY: 165, R: 148, BALL_R: 13.5
+};
 
+function tombolaInit() {
+  const canvas = document.getElementById('tombolaCanvas');
+  if (!canvas || !canvas.getContext) return;
+  try { tombola.ctx = canvas.getContext('2d'); } catch (e) { tombola.ctx = null; }
+  if (!tombola.ctx) return;
+
+  tombola.balls = [];
+  for (let n = 1; n <= 75; n++) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = Math.random() * (tombola.R - tombola.BALL_R - 6);
+    tombola.balls.push({
+      n,
+      x: tombola.CX + Math.cos(ang) * dist,
+      y: tombola.CY + Math.sin(ang) * dist,
+      vx: (Math.random() - 0.5) * 1.6,
+      vy: (Math.random() - 0.5) * 1.6
+    });
+  }
+  const step = () => {
+    tombolaStep();
+    tombola.raf = requestAnimationFrame(step);
+  };
+  tombola.raf = requestAnimationFrame(step);
+}
+
+function tombolaStep() {
+  const ctx = tombola.ctx;
+  if (!ctx) return;
+  const panel = document.getElementById('tab-cabina');
+  if (!panel || !panel.classList.contains('active')) return; // solo gira en su pestana
+
+  const { CX, CY, R, BALL_R } = tombola;
+  const drawnSet = new Set(state.drawnBalls);
+  const speed = tombola.agitation;
+
+  for (const b of tombola.balls) {
+    b.vy += 0.03 * speed;                    // gravedad suave
+    b.vx += (Math.random() - 0.5) * 0.05 * speed; // agitacion de la mezcla
+    b.vy += (Math.random() - 0.5) * 0.05 * speed;
+    b.x += b.vx * speed;
+    b.y += b.vy * speed;
+    // rebote contra la pared circular de la esfera
+    const dx = b.x - CX, dy = b.y - CY;
+    const d = Math.hypot(dx, dy);
+    const maxD = R - BALL_R;
+    if (d > maxD) {
+      const nx = dx / d, ny = dy / d;
+      b.x = CX + nx * maxD;
+      b.y = CY + ny * maxD;
+      const dot = b.vx * nx + b.vy * ny;
+      b.vx -= 2 * dot * nx;
+      b.vy -= 2 * dot * ny;
+      b.vx *= 0.92; b.vy *= 0.92;
+    }
+    // tope de velocidad para que la mezcla sea estable
+    const v = Math.hypot(b.vx, b.vy), vmax = 3.2;
+    if (v > vmax) { b.vx = b.vx / v * vmax; b.vy = b.vy / v * vmax; }
+  }
+  // colisiones simples entre bolas (mezcla realista)
+  const bs = tombola.balls;
+  for (let i = 0; i < bs.length; i++) {
+    for (let j = i + 1; j < bs.length; j++) {
+      const a = bs[i], b = bs[j];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy, min = BALL_R * 2;
+      if (d2 > 0 && d2 < min * min) {
+        const d = Math.sqrt(d2), nx = dx / d, ny = dy / d, push = (min - d) / 2;
+        a.x -= nx * push; a.y -= ny * push;
+        b.x += nx * push; b.y += ny * push;
+        const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+        const rel = rvx * nx + rvy * ny;
+        if (rel < 0) {
+          a.vx += rel * nx; a.vy += rel * ny;
+          b.vx -= rel * nx; b.vy -= rel * ny;
+        }
+      }
+    }
+  }
+
+  // ---- dibujo ----
+  ctx.clearRect(0, 0, tombola.W, tombola.H);
+  // esfera de cristal
+  const glass = ctx.createRadialGradient(CX - 50, CY - 60, 30, CX, CY, R + 6);
+  glass.addColorStop(0, 'rgba(255,255,255,0.95)');
+  glass.addColorStop(0.75, 'rgba(244,242,236,0.55)');
+  glass.addColorStop(1, 'rgba(214,208,192,0.65)');
+  ctx.beginPath(); ctx.arc(CX, CY, R + 4, 0, Math.PI * 2);
+  ctx.fillStyle = glass; ctx.fill();
+  ctx.lineWidth = 3; ctx.strokeStyle = '#b8912a'; ctx.stroke();
+  ctx.lineWidth = 1; ctx.strokeStyle = '#d4d0c4';
+  ctx.beginPath(); ctx.arc(CX, CY, R + 9, 0, Math.PI * 2); ctx.stroke();
+
+  // bolas (las ya cantadas salen de la esfera)
+  for (const b of bs) {
+    if (drawnSet.has(b.n)) continue;
+    const g = ctx.createRadialGradient(b.x - 4, b.y - 5, 2, b.x, b.y, BALL_R);
+    const letter = getLetterForNumber(b.n);
+    if (letter === 'N') { g.addColorStop(0, '#fdf6d8'); g.addColorStop(1, '#d4af37'); }
+    else if (letter === 'B' || letter === 'G') { g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#d9d5c9'); }
+    else { g.addColorStop(0, '#f4f2ec'); g.addColorStop(1, '#b9b3a4'); }
+    ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
+    ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(150,119,31,0.55)'; ctx.stroke();
+    ctx.fillStyle = '#3a352a';
+    ctx.font = 'bold 10px Segoe UI, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(String(b.n), b.x, b.y + 0.5);
+  }
+
+  // brillo del cristal
+  ctx.beginPath();
+  ctx.ellipse(CX - 52, CY - 78, 58, 30, -0.6, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fill();
+  // puerto de salida (lado derecho)
+  ctx.beginPath(); ctx.arc(CX + R + 2, CY, 15, 0, Math.PI * 2);
+  ctx.fillStyle = '#f7f3e3'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#b8912a'; ctx.stroke();
+}
+
+function pickNextBallNumber() {
   const drawnSet = new Set(state.drawnBalls);
   const remaining = [];
   for (let n = 1; n <= 75; n++) {
@@ -342,12 +470,15 @@ function drawNextBall() {
   const randomBuf = new Uint32Array(1);
   const limit = Math.floor(4294967296 / remaining.length) * remaining.length;
   do { crypto.getRandomValues(randomBuf); } while (randomBuf[0] >= limit);
-  const picked = remaining[randomBuf[0] % remaining.length];
-  state.drawnBalls.push(picked);
+  return remaining[randomBuf[0] % remaining.length];
+}
 
+function commitDraw(picked) {
+  state.drawnBalls.push(picked);
   const label = `${getLetterForNumber(picked)}-${picked}`;
   document.getElementById('currentBall').textContent = label;
   document.getElementById('virtualCurrentBall').textContent = label;
+  document.getElementById('podiumBall').textContent = label;
 
   const recent = state.drawnBalls.slice(-5).reverse();
   document.getElementById('recentBallsList').innerHTML = recent
@@ -355,6 +486,67 @@ function drawNextBall() {
     .join('');
 
   updateUI();
+}
+
+function drawNextBall() {
+  if (tombola.animating) return;
+  if (!state.salesLocked) {
+    state.salesLocked = true;
+    document.getElementById('cabinaStatusText').textContent = 'Venta cerrada · Sorteo en curso.';
+  }
+  if (state.drawnBalls.length >= 75) return;
+
+  const picked = pickNextBallNumber();
+  const label = `${getLetterForNumber(picked)}-${picked}`;
+  const track = document.getElementById('channelTrack');
+  const travel = document.getElementById('travelBall');
+  const podium = document.getElementById('podiumBall');
+  const status = document.getElementById('tombolaStatus');
+  const btn = document.getElementById('btnDrawBall');
+
+  // Sin motor de animacion disponible: registro directo (respaldo)
+  if (!track || !travel || typeof travel.animate !== 'function') {
+    commitDraw(picked);
+    return;
+  }
+
+  tombola.animating = true;
+  btn.disabled = true;
+  status.textContent = 'La tómbola está girando…';
+  tombola.agitation = 3.2;
+
+  // Fase 1: giro fuerte de la esfera
+  setTimeout(() => {
+    status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
+    tombola.agitation = 1.6;
+
+    // Fase 2: la bola recorre el canal completo frente al usuario
+    const travelDist = Math.max(60, track.clientWidth - 64);
+    travel.textContent = label;
+    travel.style.opacity = '1';
+    const roll = travel.animate([
+      { transform: 'translate(0, 0) rotate(0deg)' },
+      { transform: `translate(${travelDist * 0.35}px, -7px) rotate(300deg)`, offset: 0.35 },
+      { transform: `translate(${travelDist * 0.7}px, 0px) rotate(620deg)`, offset: 0.7 },
+      { transform: `translate(${travelDist}px, -3px) rotate(900deg)` }
+    ], { duration: 1150, easing: 'cubic-bezier(.25,.7,.35,1)' });
+
+    roll.onfinish = () => {
+      // Fase 3: la bola se muestra en grande en el pedestal
+      travel.style.opacity = '0';
+      podium.textContent = label;
+      podium.animate([
+        { transform: 'scale(0.4)', opacity: '0.3' },
+        { transform: 'scale(1.12)', opacity: '1', offset: 0.6 },
+        { transform: 'scale(1)', opacity: '1' }
+      ], { duration: 450, easing: 'ease-out' });
+      status.textContent = `Bola cantada: ${label} (bola #${state.drawnBalls.length + 1} de 75).`;
+      tombola.agitation = 1;
+      commitDraw(picked);
+      tombola.animating = false;
+      btn.disabled = false;
+    };
+  }, 900);
 }
 
 function buildTicketHTML(folioLabel, typeKey, matrix, manualMarks = []) {
@@ -611,6 +803,12 @@ function nextCorrida() {
   state.virtualCards = [];
   state.drawnBalls = [];
   document.getElementById('currentBall').textContent = '--';
+  const podiumReset = document.getElementById('podiumBall');
+  if (podiumReset) podiumReset.textContent = '--';
+  const travelReset = document.getElementById('travelBall');
+  if (travelReset) travelReset.style.opacity = '0';
+  const tombolaStatusReset = document.getElementById('tombolaStatus');
+  if (tombolaStatusReset) tombolaStatusReset.textContent = 'La tómbola está lista. Cierra la venta y saca la primera bola.';
   document.getElementById('virtualCurrentBall').textContent = '--';
   document.getElementById('recentBallsList').innerHTML = '';
   document.getElementById('cabinaStatusText').textContent = 'Venta abierta · Puedes sacar bolas al cerrar venta.';
@@ -754,6 +952,7 @@ document.addEventListener('click', (e) => {
 
 loadState();
 restoreControlsFromState();
+tombolaInit();
 applyOperationMode();
 updateRangePreview();
 updateUI();
