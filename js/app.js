@@ -40,6 +40,9 @@ const state = {
   },
   pendingWinner: null,
   autoPauseSec: 5,
+  speedFactor: 1,
+  voiceOn: true,
+  voiceVolume: 0.8,
   paidClaims: [],
   corridaPremiosPagados: 0,
   cachitoWonThisCorrida: false,
@@ -171,6 +174,9 @@ function loadState() {
       state.drawnBalls = Array.isArray(saved.drawnBalls) ? saved.drawnBalls : [];
       state.paidClaims = Array.isArray(saved.paidClaims) ? saved.paidClaims : [];
       state.autoPauseSec = saved.autoPauseSec || 5;
+      state.speedFactor = saved.speedFactor || 1;
+      state.voiceOn = saved.voiceOn !== false;
+      state.voiceVolume = (typeof saved.voiceVolume === 'number') ? saved.voiceVolume : 0.8;
       state.operationMode = saved.operationMode || 'hybrid';
     }
   } catch (e) { /* estado guardado ilegible: se arranca limpio */ }
@@ -194,6 +200,12 @@ function restoreControlsFromState() {
   document.getElementById('operationMode').value = state.operationMode;
   const autoSel = document.getElementById('autoInterval');
   if (autoSel) autoSel.value = String(state.autoPauseSec || 5);
+  const speedSel = document.getElementById('speedFactor');
+  if (speedSel) speedSel.value = String(state.speedFactor || 1);
+  const voiceToggleEl = document.getElementById('voiceToggle');
+  if (voiceToggleEl) voiceToggleEl.checked = state.voiceOn !== false;
+  const voiceVolumeEl = document.getElementById('voiceVolume');
+  if (voiceVolumeEl) voiceVolumeEl.value = Math.round((state.voiceVolume ?? 0.8) * 100);
   document.querySelectorAll('.color-option').forEach(b => b.classList.toggle('active', b.dataset.type === state.selectedType));
   if (state.drawnBalls.length > 0) {
     const last = state.drawnBalls[state.drawnBalls.length - 1];
@@ -642,6 +654,26 @@ function pickNextBallNumber() {
   return remaining[randomBuf[0] % remaining.length];
 }
 
+function speakText(text) {
+  if (!state.voiceOn) return;
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance !== 'function') return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+    const es = voices.find(v => (v.lang || '').toLowerCase().startsWith('es-mx'))
+      || voices.find(v => (v.lang || '').toLowerCase().startsWith('es'));
+    if (es) u.voice = es;
+    u.lang = es ? es.lang : 'es-MX';
+    u.volume = Math.min(1, Math.max(0, state.voiceVolume ?? 0.8));
+    u.rate = 0.92;
+    window.speechSynthesis.speak(u);
+  } catch (e) { /* voz no disponible en este navegador */ }
+}
+function speakBall(n) {
+  speakText(`${getLetterForNumber(n)}. ${n}.`);
+}
+
 function commitDraw(picked) {
   state.drawnBalls.push(picked);
   const label = `${getLetterForNumber(picked)}-${picked}`;
@@ -656,6 +688,7 @@ function commitDraw(picked) {
 
   updateUI();
   sendPantallaEvent({ type: 'draw-commit', label });
+  speakBall(picked);
 }
 
 function drawNextBall(onDone) {
@@ -681,13 +714,15 @@ function drawNextBall(onDone) {
     return;
   }
 
+  const spinMs = Math.round(DRAW_SPIN_MS * (state.speedFactor || 1));
+  const travelMs = Math.round(DRAW_TRAVEL_MS * (state.speedFactor || 1));
   tombola.animating = true;
   tombola.exiting = picked;
   tombola.exitedBall = null;
   btn.disabled = true;
   status.textContent = 'La tómbola está girando…';
   tombola.agitation = 3.2;
-  sendPantallaEvent({ type: 'draw-start', label });
+  sendPantallaEvent({ type: 'draw-start', label, spinMs, travelMs });
 
   // Fase 1: giro fuerte de la esfera
   setTimeout(() => {
@@ -703,7 +738,7 @@ function drawNextBall(onDone) {
       { transform: `translate(${travelDist * 0.35}px, -7px) rotate(300deg)`, offset: 0.35 },
       { transform: `translate(${travelDist * 0.7}px, 0px) rotate(620deg)`, offset: 0.7 },
       { transform: `translate(${travelDist}px, -3px) rotate(900deg)` }
-    ], { duration: DRAW_TRAVEL_MS, easing: 'cubic-bezier(.25,.7,.35,1)' });
+    ], { duration: travelMs, easing: 'cubic-bezier(.25,.7,.35,1)' });
 
     roll.onfinish = () => {
       // Fase 3: la bola se muestra en grande en el pedestal
@@ -718,10 +753,10 @@ function drawNextBall(onDone) {
       tombola.agitation = 1;
       commitDraw(picked);
       tombola.animating = false;
-      btn.disabled = autoDraw.running;
+      btn.disabled = autoDraw.mode === 'running';
       if (typeof onDone === 'function') onDone();
     };
-  }, DRAW_SPIN_MS);
+  }, spinMs);
 }
 
 function buildTicketHTML(folioLabel, typeKey, matrix, manualMarks = []) {
@@ -924,7 +959,7 @@ function validateFolio() {
 
 function confirmWinner() {
   if (!state.pendingWinner) return;
-  if (autoDraw.running) stopAuto('Sorteo automático detenido: se registró un ganador.');
+  if (autoDraw.mode !== 'off') stopAuto('Sorteo automático detenido: se registró un ganador.');
   const w = state.pendingWinner;
   state.session.premiosPagados += w.totalPayout;
   state.corridaPremiosPagados += w.totalPayout;
@@ -942,7 +977,7 @@ function confirmWinner() {
 }
 
 function nextCorrida() {
-  if (autoDraw.running) stopAuto('Sorteo automático detenido: la corrida terminó.');
+  if (autoDraw.mode !== 'off') stopAuto('Sorteo automático detenido: la corrida terminó.');
   const fin = computeCorridaFinance();
   state.session.ventasTotales += fin.totalIncome;
   state.session.cartonesTotales += fin.totalCards;
@@ -1021,59 +1056,98 @@ function renderHistory() {
    Un clic para empezar: las bolas salen solas, cada una con su proceso
    completo en la tombola y una pausa configurable entre bola y bola.
    Se pausa solo si un carton virtual canta CARTON LLENO o al llegar a 75. */
-const autoDraw = { running: false, timer: null, countdownTimer: null };
+const autoDraw = { mode: 'off', timer: null, countdownTimer: null, pendingPause: false };
 
 function setAutoStatus(text) {
   const el = document.getElementById('autoStatus');
   if (el) el.textContent = text;
 }
 
-function stopAuto(reason) {
-  autoDraw.running = false;
-  if (autoDraw.timer) { clearTimeout(autoDraw.timer); autoDraw.timer = null; }
-  if (autoDraw.countdownTimer) { clearInterval(autoDraw.countdownTimer); autoDraw.countdownTimer = null; }
+function autoUI() {
   const start = document.getElementById('btnAutoStart');
   const stop = document.getElementById('btnAutoStop');
-  if (start) start.disabled = false;
-  if (stop) stop.disabled = true;
+  const resume = document.getElementById('btnAutoResume');
   const drawBtn = document.getElementById('btnDrawBall');
-  if (drawBtn && !tombola.animating) drawBtn.disabled = false;
+  if (start) start.disabled = autoDraw.mode !== 'off';
+  if (stop) stop.disabled = autoDraw.mode !== 'running';
+  if (resume) resume.disabled = autoDraw.mode !== 'paused';
+  if (drawBtn && !tombola.animating) drawBtn.disabled = autoDraw.mode === 'running';
+}
+
+function clearAutoTimers() {
+  if (autoDraw.timer) { clearTimeout(autoDraw.timer); autoDraw.timer = null; }
+  if (autoDraw.countdownTimer) { clearInterval(autoDraw.countdownTimer); autoDraw.countdownTimer = null; }
+}
+
+function stopAuto(reason) {
+  autoDraw.mode = 'off';
+  autoDraw.pendingPause = false;
+  clearAutoTimers();
+  autoUI();
   if (reason) setAutoStatus(reason);
   sendPantallaEvent({ type: 'auto-stop' });
 }
 
+function enterPaused(reason) {
+  autoDraw.mode = 'paused';
+  autoDraw.pendingPause = false;
+  clearAutoTimers();
+  autoUI();
+  setAutoStatus(reason || 'Sorteo automático en PAUSA. Pulsa Continuar para seguir donde quedó.');
+  sendPantallaEvent({ type: 'auto-pause' });
+}
+
+function pauseAuto() {
+  if (autoDraw.mode !== 'running') return;
+  // La pausa entra al instante; si una bola viene en el canal, aterriza y cuenta, pero ya no sale otra.
+  enterPaused(tombola.animating
+    ? 'Sorteo automático en PAUSA (la bola en curso termina su recorrido y cuenta). Pulsa Continuar para seguir.'
+    : undefined);
+}
+
+function resumeAuto() {
+  if (autoDraw.mode !== 'paused') return;
+  autoDraw.mode = 'running';
+  autoUI();
+  setAutoStatus('Sorteo automático en curso: girando la tómbola…');
+  scheduleNextAutoBall();
+}
+
+function afterAutoBall() {
+  if (autoDraw.mode !== 'running') return;
+  const virtualLleno = state.virtualCards.some(c => checkWinningPattern(c.matrix, state.drawnBalls, 'LLENO'));
+  if (virtualLleno) {
+    stopAuto('Sorteo automático DETENIDO: un cartón virtual cantó CARTÓN LLENO. Valídalo en el Validador de Cartón Ganador.');
+    speakText('¡Bingo! Se cantó cartón lleno. El sorteo se pausa para validar el folio.');
+    document.getElementById('tombolaStatus').textContent = 'Sorteo detenido: hay un posible BINGO por validar.';
+    return;
+  }
+  scheduleNextAutoBall();
+}
+
 function scheduleNextAutoBall() {
-  if (!autoDraw.running) return;
+  if (autoDraw.mode !== 'running') return;
   if (state.drawnBalls.length >= 75) {
     stopAuto('Sorteo automático terminado: salieron las 75 bolas.');
     return;
   }
-  let remaining = state.autoPauseSec || 5;
+  let remaining = Math.max(1, Math.round((state.autoPauseSec || 5) * (state.speedFactor || 1)));
   setAutoStatus(`Sorteo automático en curso: siguiente bola en ${remaining} s…`);
   sendPantallaEvent({ type: 'auto-wait', sec: remaining });
   autoDraw.countdownTimer = setInterval(() => {
     remaining -= 1;
-    if (remaining > 0) setAutoStatus(`Sorteo automático en curso: siguiente bola en ${remaining} s…`);
+    if (remaining > 0 && autoDraw.mode === 'running') setAutoStatus(`Sorteo automático en curso: siguiente bola en ${remaining} s…`);
   }, 1000);
   autoDraw.timer = setTimeout(() => {
     if (autoDraw.countdownTimer) { clearInterval(autoDraw.countdownTimer); autoDraw.countdownTimer = null; }
-    if (!autoDraw.running) return;
+    if (autoDraw.mode !== 'running') return;
     setAutoStatus('Sorteo automático en curso: girando la tómbola…');
-    drawNextBall(() => {
-      // Si un carton virtual canta lleno, se pausa para validar el folio
-      const virtualLleno = state.virtualCards.some(c => checkWinningPattern(c.matrix, state.drawnBalls, 'LLENO'));
-      if (virtualLleno) {
-        stopAuto('Sorteo automático EN PAUSA: un cartón virtual cantó CARTÓN LLENO. Valídalo en el Validador de Cartón Ganador.');
-        document.getElementById('tombolaStatus').textContent = 'Sorteo en pausa: hay un posible BINGO por validar.';
-        return;
-      }
-      scheduleNextAutoBall();
-    });
-  }, (state.autoPauseSec || 5) * 1000);
+    drawNextBall(afterAutoBall);
+  }, remaining * 1000);
 }
 
 function startAuto() {
-  if (autoDraw.running) return;
+  if (autoDraw.mode !== 'off') return;
   const fin = computeCorridaFinance();
   if (fin.totalCards === 0) {
     setAutoStatus('Registra al menos un cartón (físico o virtual) antes de iniciar el sorteo automático.');
@@ -1083,20 +1157,11 @@ function startAuto() {
     setAutoStatus('Ya salieron las 75 bolas de esta corrida.');
     return;
   }
-  autoDraw.running = true;
-  document.getElementById('btnAutoStart').disabled = true;
-  document.getElementById('btnAutoStop').disabled = false;
-  document.getElementById('btnDrawBall').disabled = true;
+  autoDraw.mode = 'running';
+  autoUI();
   setAutoStatus('Sorteo automático en curso: girando la tómbola…');
   sendPantallaEvent({ type: 'auto-start' });
-  drawNextBall(() => {
-    const virtualLleno = state.virtualCards.some(c => checkWinningPattern(c.matrix, state.drawnBalls, 'LLENO'));
-    if (virtualLleno) {
-      stopAuto('Sorteo automático EN PAUSA: un cartón virtual cantó CARTÓN LLENO. Valídalo en el Validador de Cartón Ganador.');
-      return;
-    }
-    scheduleNextAutoBall();
-  });
+  drawNextBall(afterAutoBall);
 }
 
 /* ================= VISTA DE PANTALLA (exhibicion) ================= */
@@ -1121,7 +1186,9 @@ function renderPantalla() {
   }
 }
 
-function pantallaAnimateStart(label) {
+function pantallaAnimateStart(label, spinMs, travelMs) {
+  spinMs = spinMs || DRAW_SPIN_MS;
+  travelMs = travelMs || DRAW_TRAVEL_MS;
   const track = document.getElementById('pChannelTrack');
   const travel = document.getElementById('pTravelBall');
   const podium = document.getElementById('pPodiumBall');
@@ -1144,7 +1211,7 @@ function pantallaAnimateStart(label) {
       { transform: `translate(${travelDist * 0.35}px, -9px) rotate(300deg)`, offset: 0.35 },
       { transform: `translate(${travelDist * 0.7}px, 0px) rotate(620deg)`, offset: 0.7 },
       { transform: `translate(${travelDist}px, -4px) rotate(900deg)` }
-    ], { duration: DRAW_TRAVEL_MS, easing: 'cubic-bezier(.25,.7,.35,1)' });
+    ], { duration: travelMs, easing: 'cubic-bezier(.25,.7,.35,1)' });
     roll.onfinish = () => {
       travel.style.opacity = '0';
       setBallFace(podium, parseInt(label.split('-')[1], 10));
@@ -1157,7 +1224,7 @@ function pantallaAnimateStart(label) {
       tombola.agitation = 1;
       tombola.animating = false;
     };
-  }, DRAW_SPIN_MS);
+  }, spinMs);
 }
 
 let lastPantallaEventT = 0;
@@ -1165,7 +1232,7 @@ function handlePantallaEvent(data) {
   if (!data || !data.type || data.t === lastPantallaEventT) return;
   lastPantallaEventT = data.t;
   if (data.type === 'draw-start') {
-    pantallaAnimateStart(data.label);
+    pantallaAnimateStart(data.label, data.spinMs, data.travelMs);
   } else if (data.type === 'auto-wait') {
     document.getElementById('pTombolaStatus').textContent = `Sorteo automático: siguiente bola en ${data.sec} s…`;
   } else if (data.type === 'draw-commit') {
@@ -1245,7 +1312,34 @@ document.getElementById('btnSaveConfig').addEventListener('click', () => {
 const btnAutoStartEl = document.getElementById('btnAutoStart');
 if (btnAutoStartEl) btnAutoStartEl.addEventListener('click', startAuto);
 const btnAutoStopEl = document.getElementById('btnAutoStop');
-if (btnAutoStopEl) btnAutoStopEl.addEventListener('click', () => stopAuto('Sorteo automático en pausa por el operador.'));
+if (btnAutoStopEl) btnAutoStopEl.addEventListener('click', pauseAuto);
+const btnAutoResumeEl = document.getElementById('btnAutoResume');
+if (btnAutoResumeEl) btnAutoResumeEl.addEventListener('click', resumeAuto);
+const voiceToggleEl2 = document.getElementById('voiceToggle');
+if (voiceToggleEl2) {
+  voiceToggleEl2.addEventListener('change', (e) => {
+    state.voiceOn = e.target.checked;
+    saveState();
+    if (!state.voiceOn && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+    setAutoStatus(state.voiceOn ? 'Voz activada: las bolas se cantarán en voz alta.' : 'Voz desactivada: las bolas las canta una persona en físico.');
+  });
+}
+const voiceVolumeEl2 = document.getElementById('voiceVolume');
+if (voiceVolumeEl2) {
+  voiceVolumeEl2.addEventListener('input', (e) => {
+    state.voiceVolume = (parseInt(e.target.value, 10) || 0) / 100;
+    saveState();
+  });
+}
+
+const speedFactorEl = document.getElementById('speedFactor');
+if (speedFactorEl) {
+  speedFactorEl.addEventListener('change', (e) => {
+    state.speedFactor = parseFloat(e.target.value) || 1;
+    saveState();
+    setAutoStatus(`Velocidad ajustada: ${e.target.selectedOptions[0].text}. Aplica desde la siguiente bola.`);
+  });
+}
 const autoIntervalEl = document.getElementById('autoInterval');
 if (autoIntervalEl) {
   autoIntervalEl.addEventListener('change', (e) => {

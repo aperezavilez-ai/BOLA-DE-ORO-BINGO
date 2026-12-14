@@ -219,6 +219,13 @@
           <div class="auto-draw-bar">
             <button type="button" class="btn btn-emerald btn-lg" id="btnAutoStart">Iniciar Sorteo Automático</button>
             <button type="button" class="btn btn-outline btn-lg" id="btnAutoStop" disabled>Pausar</button>
+            <button type="button" class="btn btn-gold btn-lg" id="btnAutoResume" disabled>Continuar</button>
+            <label class="auto-interval-label" for="speedFactor">Velocidad:</label>
+            <select id="speedFactor" class="auto-interval-select">
+              <option value="1.5">Lenta</option>
+              <option value="1" selected>Normal</option>
+              <option value="0.55">Rápida</option>
+            </select>
             <label class="auto-interval-label" for="autoInterval">Pausa entre bolas:</label>
             <select id="autoInterval" class="auto-interval-select">
               <option value="3">3 segundos</option>
@@ -226,6 +233,12 @@
               <option value="8">8 segundos</option>
               <option value="12">12 segundos</option>
             </select>
+            <label class="checkbox-label voice-toggle">
+              <input type="checkbox" id="voiceToggle" checked />
+              Voz que canta las bolas
+            </label>
+            <label class="auto-interval-label" for="voiceVolume">Volumen:</label>
+            <input type="range" id="voiceVolume" class="voice-volume" min="0" max="100" value="80" />
             <span class="auto-status" id="autoStatus">Sorteo manual: un clic por bola.</span>
           </div>
           <p class="muted pantalla-hint">La pantalla de exhibición muestra únicamente la tómbola y el sorteo en vivo. Abre la ventana, muévela a tu TV o proyector y ponla en pantalla completa desde esa ventana.</p>
