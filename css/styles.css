@@ -380,3 +380,41 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 1rem 0; }
   .tombola-stage { flex-direction: column; align-items: center; }
   .tombola-channel { width: 100%; }
 }
+
+/* ---------- Vista de pantalla (TV / proyector) ---------- */
+.pantalla-view { display: none; }
+body.pantalla-mode .topbar,
+body.pantalla-mode .tabs,
+body.pantalla-mode .container > .tab-panel { display: none; }
+body.pantalla-mode .container { max-width: 1600px; }
+body.pantalla-mode .pantalla-view { display: block; }
+.pantalla-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 1rem; padding: 0.4rem 0.25rem 1rem;
+}
+.pantalla-head .brand h1 { font-size: 1.7rem; }
+.pantalla-head-right { display: flex; align-items: center; gap: 1rem; }
+.pantalla-head .cachito-amount { font-size: 1.7rem; }
+.pantalla-stage { padding: 1.5rem; gap: 1.5rem; }
+.pantalla-stage #pTombolaCanvas { width: 440px; height: 440px; }
+.pantalla-stand { width: 260px; height: 26px; margin-top: -20px; }
+.pantalla-track { height: 76px; }
+.pantalla-travel { width: 62px; height: 62px; font-size: 1.1rem; left: 7px; top: 7px; }
+.pantalla-status { font-size: 1rem; }
+.pantalla-ball { width: 168px; height: 168px; font-size: 2.9rem; }
+.pantalla-counter { font-size: 1.05rem; padding: 0.55rem 1.1rem; }
+.pantalla-recent { text-align: center; font-size: 0.9rem; color: var(--muted); }
+.pantalla-recent .balls-row { justify-content: center; }
+.pantalla-recent .mini-ball { font-size: 0.95rem; padding: 0.45rem 0.75rem; }
+.pantalla-drawn {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  padding: 1rem 1.25rem; box-shadow: var(--shadow);
+}
+.drawn-chips { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.6rem; }
+.drawn-chip { background: var(--gold-tint); border-color: var(--gold-bright); color: var(--gold-dark); }
+.pantalla-hint { font-size: 0.8rem; margin-top: 0.4rem; }
+.travel-ball, .podium-ball { filter: drop-shadow(0 4px 5px rgba(35, 33, 28, 0.25)); }
+@media (max-width: 1100px) {
+  .pantalla-stage #pTombolaCanvas { width: 320px; height: 320px; }
+  .pantalla-ball { width: 130px; height: 130px; font-size: 2.2rem; }
+}

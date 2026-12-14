@@ -213,7 +213,9 @@
           <div class="btn-group">
             <button type="button" class="btn btn-gold btn-lg" id="btnDrawBall">Sacar Siguiente Bola</button>
             <button type="button" class="btn btn-outline" id="btnNextCorrida">Finalizar y Nueva Corrida</button>
+            <button type="button" class="btn btn-outline" id="btnPantalla">Conectar a Pantalla (solo la tómbola)</button>
           </div>
+          <p class="muted pantalla-hint">La pantalla de exhibición muestra únicamente la tómbola y el sorteo en vivo. Abre la ventana, muévela a tu TV o proyector y ponla en pantalla completa desde esa ventana.</p>
 
           <h3>Tablero General (1 - 75)</h3>
           <div class="master-board" id="masterBoard"></div>
@@ -377,6 +379,55 @@
             <button type="button" class="btn btn-outline" id="btnExportCSV">Exportar Corte CSV</button>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- VISTA DE PANTALLA: solo tombola y sorteo, para TV / proyector -->
+    <section id="pantallaView" class="pantalla-view">
+      <header class="pantalla-head">
+        <div class="brand">
+          <div class="gold-ball">&#9733;</div>
+          <div>
+            <h1>BOLA DE ORO BINGO</h1>
+            <p class="subtitle">Sorteo en vivo &middot; Corrida #<span id="pCorridaNum">1</span></p>
+          </div>
+        </div>
+        <div class="pantalla-head-right">
+          <div class="cachito-banner">
+            <div class="cachito-label">POZO EL CACHITO</div>
+            <div class="cachito-amount" id="pCachitoAmount">$1,500.00</div>
+            <div class="cachito-limit" id="pCachitoLimit">Sale hasta Bola #35</div>
+          </div>
+          <button type="button" class="btn btn-gold" id="btnFullscreen">Pantalla completa</button>
+        </div>
+      </header>
+
+      <div class="tombola-stage pantalla-stage">
+        <div class="tombola-chamber-wrap">
+          <canvas id="pTombolaCanvas" width="460" height="460"></canvas>
+          <div class="tombola-stand pantalla-stand"></div>
+        </div>
+        <div class="tombola-channel">
+          <div class="channel-label">Canal de salida</div>
+          <div class="channel-track pantalla-track" id="pChannelTrack">
+            <div class="travel-ball pantalla-travel" id="pTravelBall">--</div>
+          </div>
+          <div class="channel-status pantalla-status" id="pTombolaStatus">Esperando el sorteo&hellip;</div>
+          <div class="pantalla-recent">
+            <span>&Uacute;ltimas bolas:</span>
+            <div id="pRecentBalls" class="balls-row"></div>
+          </div>
+        </div>
+        <div class="tombola-podium">
+          <div class="podium-label">Bola cantada</div>
+          <div class="podium-ball pantalla-ball" id="pPodiumBall">--</div>
+          <div class="ball-counter-badge pantalla-counter">Bola #<strong id="pBallCount">0</strong> / 75</div>
+        </div>
+      </div>
+
+      <div class="pantalla-drawn">
+        <div class="podium-label">Bolas cantadas en esta corrida</div>
+        <div id="pDrawnChips" class="drawn-chips"><span class="muted">A&uacute;n no se canta ninguna bola.</span></div>
       </div>
     </section>
   </main>

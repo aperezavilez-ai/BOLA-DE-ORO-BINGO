@@ -1,3 +1,7 @@
+const IS_PANTALLA = new URLSearchParams(location.search).get('pantalla') === '1';
+const DRAW_SPIN_MS = 1100;
+const DRAW_TRAVEL_MS = 1400;
+
 const CARD_TYPES = {
   ROJO: { label: 'Cartón Rojo (Normal)', price: 10, cardsPerUnit: 1, colorClass: 'ROJO' },
   VERDE: { label: 'Cartón Verde 2x1', price: 10, cardsPerUnit: 2, colorClass: 'VERDE' },
@@ -123,6 +127,7 @@ function computeCorridaFinance() {
 
 const STORAGE_KEY = 'bolaDeOroBingo.v1';
 function saveState() {
+  if (IS_PANTALLA) return;
   try {
     const { pendingWinner, ...rest } = state;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(rest));
@@ -339,12 +344,18 @@ const tombola = {
   ctx: null,
   agitation: 1,       // 1 = mezcla normal, sube al sortear
   animating: false,
+  exiting: null,
+  exitedBall: null,
   W: 340, H: 340, CX: 170, CY: 165, R: 148, BALL_R: 13.5
 };
 
 function tombolaInit() {
-  const canvas = document.getElementById('tombolaCanvas');
+  const canvas = document.getElementById(IS_PANTALLA ? 'pTombolaCanvas' : 'tombolaCanvas');
   if (!canvas || !canvas.getContext) return;
+  tombola.W = canvas.width; tombola.H = canvas.height;
+  tombola.CX = tombola.W / 2; tombola.CY = tombola.H / 2 - 5;
+  tombola.R = tombola.W / 2 - 22;
+  tombola.BALL_R = tombola.W > 400 ? 17 : 13.5;
   try { tombola.ctx = canvas.getContext('2d'); } catch (e) { tombola.ctx = null; }
   if (!tombola.ctx) return;
 
@@ -371,7 +382,7 @@ function tombolaStep() {
   const ctx = tombola.ctx;
   if (!ctx) return;
   const panel = document.getElementById('tab-cabina');
-  if (!panel || !panel.classList.contains('active')) return; // solo gira en su pestana
+  if (!IS_PANTALLA && (!panel || !panel.classList.contains('active'))) return; // solo gira en su pestana
 
   const { CX, CY, R, BALL_R } = tombola;
   const drawnSet = new Set(state.drawnBalls);
@@ -400,6 +411,19 @@ function tombolaStep() {
     const v = Math.hypot(b.vx, b.vy), vmax = 3.2;
     if (v > vmax) { b.vx = b.vx / v * vmax; b.vy = b.vy / v * vmax; }
   }
+  // la bola elegida es succionada hacia el puerto de salida
+  if (tombola.exiting != null) {
+    const eb = tombola.balls.find(b => b.n === tombola.exiting);
+    if (eb) {
+      const px = CX + R + 2, py = CY;
+      const dx = px - eb.x, dy = py - eb.y, d = Math.hypot(dx, dy);
+      if (d < 16) { tombola.exiting = null; tombola.exitedBall = eb.n; }
+      else { eb.vx += (dx / d) * 0.55; eb.vy += (dy / d) * 0.55; }
+    } else {
+      tombola.exiting = null;
+    }
+  }
+
   // colisiones simples entre bolas (mezcla realista)
   const bs = tombola.balls;
   for (let i = 0; i < bs.length; i++) {
@@ -436,7 +460,7 @@ function tombolaStep() {
 
   // bolas (las ya cantadas salen de la esfera)
   for (const b of bs) {
-    if (drawnSet.has(b.n)) continue;
+    if (drawnSet.has(b.n) || b.n === tombola.exitedBall) continue;
     const g = ctx.createRadialGradient(b.x - 4, b.y - 5, 2, b.x, b.y, BALL_R);
     const letter = getLetterForNumber(b.n);
     if (letter === 'N') { g.addColorStop(0, '#fdf6d8'); g.addColorStop(1, '#d4af37'); }
@@ -459,6 +483,13 @@ function tombolaStep() {
   ctx.beginPath(); ctx.arc(CX + R + 2, CY, 15, 0, Math.PI * 2);
   ctx.fillStyle = '#f7f3e3'; ctx.fill();
   ctx.lineWidth = 2; ctx.strokeStyle = '#b8912a'; ctx.stroke();
+}
+
+const pantallaChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('bolaDeOroPantalla') : null;
+function sendPantallaEvent(obj) {
+  const payload = { ...obj, t: Date.now() };
+  if (pantallaChannel) pantallaChannel.postMessage(payload);
+  try { localStorage.setItem('bolaDeOroEvento', JSON.stringify(payload)); } catch (e) { /* sin almacenamiento */ }
 }
 
 function pickNextBallNumber() {
@@ -486,6 +517,7 @@ function commitDraw(picked) {
     .join('');
 
   updateUI();
+  sendPantallaEvent({ type: 'draw-commit', label });
 }
 
 function drawNextBall() {
@@ -511,9 +543,12 @@ function drawNextBall() {
   }
 
   tombola.animating = true;
+  tombola.exiting = picked;
+  tombola.exitedBall = null;
   btn.disabled = true;
   status.textContent = 'La tómbola está girando…';
   tombola.agitation = 3.2;
+  sendPantallaEvent({ type: 'draw-start', label });
 
   // Fase 1: giro fuerte de la esfera
   setTimeout(() => {
@@ -529,7 +564,7 @@ function drawNextBall() {
       { transform: `translate(${travelDist * 0.35}px, -7px) rotate(300deg)`, offset: 0.35 },
       { transform: `translate(${travelDist * 0.7}px, 0px) rotate(620deg)`, offset: 0.7 },
       { transform: `translate(${travelDist}px, -3px) rotate(900deg)` }
-    ], { duration: 1150, easing: 'cubic-bezier(.25,.7,.35,1)' });
+    ], { duration: DRAW_TRAVEL_MS, easing: 'cubic-bezier(.25,.7,.35,1)' });
 
     roll.onfinish = () => {
       // Fase 3: la bola se muestra en grande en el pedestal
@@ -546,7 +581,7 @@ function drawNextBall() {
       tombola.animating = false;
       btn.disabled = false;
     };
-  }, 900);
+  }, DRAW_SPIN_MS);
 }
 
 function buildTicketHTML(folioLabel, typeKey, matrix, manualMarks = []) {
@@ -830,6 +865,80 @@ function renderHistory() {
   `).join('');
 }
 
+
+/* ================= VISTA DE PANTALLA (exhibicion) ================= */
+function renderPantalla() {
+  if (!IS_PANTALLA) return;
+  const fin = computeCorridaFinance();
+  document.getElementById('pCorridaNum').textContent = state.corridaNumber;
+  document.getElementById('pCachitoAmount').textContent = formatMoney(fin.pozoVivoCachito);
+  document.getElementById('pCachitoLimit').textContent = `Sale hasta Bola #${state.config.bolaTope}`;
+  document.getElementById('pBallCount').textContent = state.drawnBalls.length;
+  const last = state.drawnBalls[state.drawnBalls.length - 1];
+  document.getElementById('pPodiumBall').textContent = last ? `${getLetterForNumber(last)}-${last}` : '--';
+  document.getElementById('pRecentBalls').innerHTML = state.drawnBalls.slice(-5).reverse()
+    .map(b => `<span class="mini-ball">${getLetterForNumber(b)}-${b}</span>`).join('');
+  document.getElementById('pDrawnChips').innerHTML = state.drawnBalls.length
+    ? state.drawnBalls.map(b => `<span class="mini-ball drawn-chip">${getLetterForNumber(b)}-${b}</span>`).join('')
+    : '<span class="muted">Aún no se canta ninguna bola.</span>';
+  if (!tombola.animating) {
+    document.getElementById('pTombolaStatus').textContent = state.drawnBalls.length
+      ? `Última bola cantada: ${getLetterForNumber(last)}-${last}. Esperando la siguiente…`
+      : 'Esperando el sorteo…';
+  }
+}
+
+function pantallaAnimateStart(label) {
+  const track = document.getElementById('pChannelTrack');
+  const travel = document.getElementById('pTravelBall');
+  const podium = document.getElementById('pPodiumBall');
+  const status = document.getElementById('pTombolaStatus');
+  if (!track || !travel) return;
+  tombola.animating = true;
+  tombola.exiting = parseInt(label.split('-')[1], 10) || null;
+  tombola.exitedBall = null;
+  tombola.agitation = 3.2;
+  status.textContent = 'La tómbola está girando…';
+  if (typeof travel.animate !== 'function') { tombola.animating = false; tombola.agitation = 1; return; }
+  setTimeout(() => {
+    status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
+    tombola.agitation = 1.6;
+    const travelDist = Math.max(60, track.clientWidth - 84);
+    travel.textContent = label;
+    travel.style.opacity = '1';
+    const roll = travel.animate([
+      { transform: 'translate(0, 0) rotate(0deg)' },
+      { transform: `translate(${travelDist * 0.35}px, -9px) rotate(300deg)`, offset: 0.35 },
+      { transform: `translate(${travelDist * 0.7}px, 0px) rotate(620deg)`, offset: 0.7 },
+      { transform: `translate(${travelDist}px, -4px) rotate(900deg)` }
+    ], { duration: DRAW_TRAVEL_MS, easing: 'cubic-bezier(.25,.7,.35,1)' });
+    roll.onfinish = () => {
+      travel.style.opacity = '0';
+      podium.textContent = label;
+      podium.animate([
+        { transform: 'scale(0.4)', opacity: '0.3' },
+        { transform: 'scale(1.1)', opacity: '1', offset: 0.6 },
+        { transform: 'scale(1)', opacity: '1' }
+      ], { duration: 450, easing: 'ease-out' });
+      status.textContent = `Bola cantada: ${label}.`;
+      tombola.agitation = 1;
+      tombola.animating = false;
+    };
+  }, DRAW_SPIN_MS);
+}
+
+let lastPantallaEventT = 0;
+function handlePantallaEvent(data) {
+  if (!data || !data.type || data.t === lastPantallaEventT) return;
+  lastPantallaEventT = data.t;
+  if (data.type === 'draw-start') {
+    pantallaAnimateStart(data.label);
+  } else if (data.type === 'draw-commit') {
+    loadState();
+    renderPantalla();
+  }
+}
+
 // Eventos
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -894,6 +1003,24 @@ document.getElementById('btnSaveConfig').addEventListener('click', () => {
   updateUI();
 });
 
+const btnPantallaEl = document.getElementById('btnPantalla');
+if (btnPantallaEl) {
+  btnPantallaEl.addEventListener('click', () => {
+    const url = location.pathname + '?pantalla=1';
+    const win = window.open(url, 'bolaDeOroPantalla', 'width=1280,height=820');
+    if (!win) {
+      alert('Tu navegador bloqueó la ventana de pantalla. Permite las ventanas emergentes para este sitio y vuelve a intentarlo.');
+    }
+  });
+}
+const btnFullscreenEl = document.getElementById('btnFullscreen');
+if (btnFullscreenEl) {
+  btnFullscreenEl.addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen();
+  });
+}
+
 document.getElementById('btnExportCSV').addEventListener('click', () => {
   const rows = [['Corrida', 'Carton', 'Cartones_Activos', 'Venta_MXN', 'Premios_Pagados_MXN', 'Bola_Tope']];
   state.session.historial.forEach(h => {
@@ -953,6 +1080,19 @@ document.addEventListener('click', (e) => {
 loadState();
 restoreControlsFromState();
 tombolaInit();
+if (IS_PANTALLA) {
+  document.body.classList.add('pantalla-mode');
+  renderPantalla();
+  if (pantallaChannel) pantallaChannel.onmessage = (e) => handlePantallaEvent(e.data);
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'bolaDeOroEvento' && e.newValue) {
+      try { handlePantallaEvent(JSON.parse(e.newValue)); } catch (err) { /* evento ilegible */ }
+    } else if (e.key === STORAGE_KEY) {
+      loadState();
+      renderPantalla();
+    }
+  });
+}
 applyOperationMode();
 updateRangePreview();
 updateUI();
