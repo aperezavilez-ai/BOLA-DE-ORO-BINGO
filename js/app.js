@@ -231,12 +231,12 @@ function updateRangePreview() {
   const preview = document.getElementById('rangePreview');
 
   if (end < start || start <= 0) {
-    preview.innerHTML = `<span style="color:#f87171">El folio final debe ser mayor o igual al inicial.</span>`;
+    preview.innerHTML = `<span style="color:#b91c1c">El folio final debe ser mayor o igual al inicial.</span>`;
     return;
   }
   const cards = end - start + 1;
   if (state.selectedType === 'VERDE' && cards % 2 !== 0) {
-    preview.innerHTML = `<span style="color:#fbbf24">Cartones: <strong>${cards}</strong> · En Verde 2x1 la cantidad de folios debe ser par (2 cartones por $10).</span>`;
+    preview.innerHTML = `<span style="color:#b45309">Cartones: <strong>${cards}</strong> · En Verde 2x1 la cantidad de folios debe ser par (2 cartones por $10).</span>`;
     return;
   }
   const units = cards / typeObj.cardsPerUnit;
@@ -482,7 +482,7 @@ function validateFolio() {
   if (raw.startsWith('V-')) {
     const vCard = state.virtualCards.find(c => c.folio === raw);
     if (!vCard) {
-      box.innerHTML = `<span style="color:#f87171">Folio virtual <strong>${escHtml(raw)}</strong> no encontrado en esta corrida.</span>`;
+      box.innerHTML = `<span style="color:#b91c1c">Folio virtual <strong>${escHtml(raw)}</strong> no encontrado en esta corrida.</span>`;
       preview.innerHTML = '';
       return;
     }
@@ -498,7 +498,7 @@ function validateFolio() {
     const num = parseInt(match[2], 10);
     const lot = state.physicalLots.find(l => l.serie === serie && num >= l.start && num <= l.end);
     if (!lot) {
-      box.innerHTML = `<span style="color:#f87171">ALERTA: El folio <strong>${escHtml(raw)}</strong> NO está dentro de los rangos vendidos en esta corrida.</span>`;
+      box.innerHTML = `<span style="color:#b91c1c">ALERTA: El folio <strong>${escHtml(raw)}</strong> NO está dentro de los rangos vendidos en esta corrida.</span>`;
       preview.innerHTML = '';
       return;
     }
@@ -514,12 +514,12 @@ function validateFolio() {
   const wonCachito = claimType === 'LLENO' && isWinner && ballCount <= state.config.bolaTope;
 
   if (!isWinner) {
-    box.innerHTML = `<span style="color:#fbbf24">Folio <strong>${displayFolio}</strong> (${CARD_TYPES[foundType].label}) es válido, pero <strong>aún no completa ${claimType}</strong> con las ${ballCount} bolas cantadas.</span>`;
+    box.innerHTML = `<span style="color:#b45309">Folio <strong>${displayFolio}</strong> (${CARD_TYPES[foundType].label}) es válido, pero <strong>aún no completa ${claimType}</strong> con las ${ballCount} bolas cantadas.</span>`;
     return;
   }
 
   if (state.paidClaims.some(p => p.folio === displayFolio && p.claimType === claimType)) {
-    box.innerHTML = `<span style="color:#f87171">ALERTA: El folio <strong>${escHtml(displayFolio)}</strong> ya cobró el premio ${claimType} en esta corrida. No se puede pagar dos veces.</span>`;
+    box.innerHTML = `<span style="color:#b91c1c">ALERTA: El folio <strong>${escHtml(displayFolio)}</strong> ya cobró el premio ${claimType} en esta corrida. No se puede pagar dos veces.</span>`;
     return;
   }
 
@@ -528,7 +528,7 @@ function validateFolio() {
   const totalPayout = basePrize + cachitoWonAmount;
 
   box.innerHTML = `
-    <div style="color:#6ee7b7">
+    <div style="color:#047857">
       <strong>¡BINGO VÁLIDO! Folio ${displayFolio}</strong> (${CARD_TYPES[foundType].label})<br/>
       Premio ${claimType}: <strong>${formatMoney(basePrize)}</strong><br/>
       ${wonCachito ? `<strong>¡GANÓ EL CACHITO EN BOLA #${ballCount}! +${formatMoney(cachitoWonAmount)}</strong><br/>` : ''}
