@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bola de Oro Bingo — Sistema Integral de Sala Física y Virtual</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><circle cx=%2250%22 cy=%2250%22 r=%2246%22 fill=%22%23f5b942%22/><text x=%2250%22 y=%2268%22 font-size=%2252%22 text-anchor=%22middle%22 font-weight=%22bold%22 fill=%22%23111%22>B</text></svg>" />
+  <meta name="description" content="Bola de Oro Bingo — Control de taquilla, folios, sorteo en vivo, sala virtual local y corte de caja." />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="gold-ball">★</div>
+      <div>
+        <h1>BOLA DE ORO BINGO</h1>
+        <p class="subtitle">Control Financiero, Folios, Sala Física y Sala Virtual</p>
+      </div>
+    </div>
+
+    <div class="mode-switcher">
+      <label for="operationMode">Canal:</label>
+      <select id="operationMode">
+        <option value="hybrid">Sala Física + Virtual</option>
+        <option value="physical">Solo Sala Física</option>
+        <option value="virtual">Solo Sala Virtual</option>
+      </select>
+    </div>
+
+    <div class="cachito-banner" id="cachitoBanner">
+      <div class="cachito-label">POZO EL CACHITO (TODA JUGADA)</div>
+      <div class="cachito-amount" id="headerCachitoAmount">$1,500.00</div>
+      <div class="cachito-limit" id="headerCachitoLimit">Sale hasta Bola #35</div>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="taquilla">1. Taquilla y Folios</button>
+    <button class="tab-btn" data-tab="cabina">2. Cabina y Sorteo</button>
+    <button class="tab-btn" data-tab="virtual">3. Sala Virtual (En Línea)</button>
+    <button class="tab-btn" data-tab="finanzas">4. Porcentajes y Corte</button>
+  </nav>
+
+  <main class="container">
+    <!-- TAB 1: TAQUILLA Y CAPTURA DE FOLIOS -->
+    <section id="tab-taquilla" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Configurar Corrida Actual</h2>
+          <div class="form-row">
+            <label>Número de Corrida</label>
+            <input type="number" id="corridaNumber" value="1" min="1" />
+          </div>
+
+          <div class="form-row">
+            <label>Color / Modalidad de Cartón</label>
+            <div class="color-cards-selector" id="colorSelector">
+              <button type="button" class="color-option rojo active" data-type="ROJO">
+                <span class="dot"></span>
+                <strong>CARTÓN ROJO</strong>
+                <small>Normal · $10 MXN (1x)</small>
+              </button>
+              <button type="button" class="color-option verde" data-type="VERDE">
+                <span class="dot"></span>
+                <strong>CARTÓN VERDE 2x1</strong>
+                <small>Promo · $10 MXN (2x)</small>
+              </button>
+              <button type="button" class="color-option negro15" data-type="NEGRO15">
+                <span class="dot"></span>
+                <strong>CARTÓN NEGRO ($15)</strong>
+                <small>Especial · $15 MXN (1x)</small>
+              </button>
+              <button type="button" class="color-option negro20" data-type="NEGRO20">
+                <span class="dot"></span>
+                <strong>CARTÓN NEGRO ($20)</strong>
+                <small>Magna · $20 MXN (1x)</small>
+              </button>
+            </div>
+          </div>
+
+          <div class="info-box">
+            <strong>Regla El Cachito:</strong> Participa automáticamente en esta corrida sin importar el color del cartón. Si cae cartón lleno en la bola tope o antes, el ganador se lleva <strong>Premio Corrida + Pozo El Cachito</strong>.
+          </div>
+
+          <hr />
+
+          <h3>Captura de Boletos Físicos por Rango</h3>
+          <div class="form-grid-3">
+            <div class="form-row">
+              <label>Serie (Opcional)</label>
+              <input type="text" id="folioSerie" placeholder="Ej. A" maxlength="4" />
+            </div>
+            <div class="form-row">
+              <label>Folio Inicial</label>
+              <input type="number" id="folioStart" value="1" min="1" />
+            </div>
+            <div class="form-row">
+              <label>Folio Final</label>
+              <input type="number" id="folioEnd" value="20" min="1" />
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label>Vendedor / Taquilla</label>
+            <input type="text" id="vendorName" value="Taquilla Principal" />
+          </div>
+
+          <div class="preview-calc" id="rangePreview">
+            Cartones en rango: <strong>20</strong> | Unidades cobradas: <strong>20</strong> | Total a cobrar: <strong>$200.00</strong>
+          </div>
+
+          <div class="btn-group">
+            <button type="button" class="btn btn-gold" id="btnAddRange">+ Registrar Rango de Folios</button>
+            <button type="button" class="btn btn-outline" id="btnLockSales">Cerrar Venta e Iniciar Sorteo</button>
+          </div>
+          <p id="taquillaMsg" class="status-msg"></p>
+        </div>
+
+        <div class="card">
+          <h2>Resumen Financiero de la Corrida #<span id="lblCorridaNum">1</span></h2>
+          <div class="kpi-grid">
+            <div class="kpi">
+              <span>Cartones Activos</span>
+              <strong id="kpiCartones">0</strong>
+            </div>
+            <div class="kpi">
+              <span>Recaudación Corrida</span>
+              <strong id="kpiIngreso">$0.00</strong>
+            </div>
+            <div class="kpi highlight-gold">
+              <span>Bolsa Premios Corrida</span>
+              <strong id="kpiBolsa">$0.00</strong>
+            </div>
+            <div class="kpi">
+              <span>Aporte a Cachito</span>
+              <strong id="kpiAporteCachito">$0.00</strong>
+            </div>
+          </div>
+
+          <div class="prize-split">
+            <div><span>Premio Línea (<span id="lblPctLinea">20</span>%):</span> <strong id="kpiPremioLinea">$0.00</strong></div>
+            <div><span>Premio Cartón Lleno (<span id="lblPctLleno">80</span>%):</span> <strong id="kpiPremioLleno">$0.00</strong></div>
+            <div class="cachito-row"><span>Si cae en Bola &le; <span id="lblBolaTope1">35</span> (Lleno + Cachito):</span> <strong id="kpiTotalConCachito">$1,500.00</strong></div>
+          </div>
+
+          <h3>Lotes de Folios Registrados</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Vendedor</th>
+                  <th>Color</th>
+                  <th>Rango Folios</th>
+                  <th>Cartones</th>
+                  <th>Cobrado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="lotsTableBody">
+                <tr><td colspan="6" class="empty">Sin lotes registrados en esta corrida.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CABINA Y SORTEO -->
+    <section id="tab-cabina" class="tab-panel">
+      <div class="cabina-layout">
+        <div class="card">
+          <div class="cabina-top">
+            <div>
+              <h2>Sorteo en Vivo — Corrida #<span id="cabinaCorridaNum">1</span></h2>
+              <p id="cabinaStatusText">Venta abierta · Puedes sacar bolas al cerrar venta.</p>
+            </div>
+            <div class="ball-counter-badge">
+              Bola #<strong id="ballCount">0</strong> / 75
+            </div>
+          </div>
+
+          <div class="drawn-display">
+            <div class="current-ball" id="currentBall">--</div>
+            <div class="recent-balls">
+              <span>Últimas bolas:</span>
+              <div id="recentBallsList" class="balls-row"></div>
+            </div>
+          </div>
+
+          <div id="cachitoAlertBar" class="cachito-live-status active">
+            CACHITO ACTIVO: Sale hasta la bola #<strong id="cabinaBolaTope">35</strong> (<span id="cabinaCachitoMonto">$1,500.00</span>)
+          </div>
+
+          <div class="btn-group">
+            <button type="button" class="btn btn-gold btn-lg" id="btnDrawBall">Sacar Siguiente Bola</button>
+            <button type="button" class="btn btn-outline" id="btnNextCorrida">Finalizar y Nueva Corrida</button>
+          </div>
+
+          <h3>Tablero General (1 - 75)</h3>
+          <div class="master-board" id="masterBoard"></div>
+        </div>
+
+        <div class="card">
+          <h2>Validador de Cartón Ganador</h2>
+          <p class="muted">Ingresa el número de folio cantado (físico o virtual) para verificar si está vendido y revisar su matriz.</p>
+
+          <div class="form-row">
+            <label>Folio del Cartón</label>
+            <div class="inline-form">
+              <input type="text" id="validateFolioInput" placeholder="Ej. 001 o V-1" />
+              <button type="button" class="btn btn-gold" id="btnValidateFolio">Verificar</button>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label>Tipo de Premio Reclamado</label>
+            <select id="claimType">
+              <option value="LLENO">Cartón Lleno (Aplica Cachito si Bola &le; Tope)</option>
+              <option value="LINEA">Línea (Horizontal / Vertical / Diagonal)</option>
+            </select>
+          </div>
+
+          <div id="validationResult" class="validation-box">
+            Ingresa un folio y presiona <strong>Verificar</strong>.
+          </div>
+
+          <div id="validatedCardPreview" class="card-preview-container"></div>
+
+          <button type="button" class="btn btn-emerald full-width hidden" id="btnConfirmWinner">
+            Confirmar Ganador y Registrar Pago
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: SALA VIRTUAL EN LÍNEA -->
+    <section id="tab-virtual" class="tab-panel">
+      <div class="card">
+        <div class="virtual-header">
+          <div>
+            <h2>Sala Virtual en Línea — Jugador</h2>
+            <p class="muted">Compra cartones digitales sincronizados con el sorteo en vivo y la misma bolsa de premios.</p>
+          </div>
+          <div class="virtual-controls">
+            <label class="checkbox-label">
+              <input type="checkbox" id="autoDaubToggle" checked />
+              Auto-marcado de números
+            </label>
+            <button type="button" class="btn btn-gold" id="btnBuyVirtual">
+              + Comprar Cartón (<span id="virtualPriceLabel">Rojo $10</span>)
+            </button>
+          </div>
+        </div>
+
+        <div class="virtual-live-strip">
+          <span>Bola Actual: <strong id="virtualCurrentBall">--</strong></span>
+          <span>Bolas Cantadas: <strong id="virtualBallCount">0</strong></span>
+          <span>Cachito: <strong id="virtualCachitoInfo">$1,500.00 (Bola &le; 35)</strong></span>
+        </div>
+
+        <div id="virtualCardsGrid" class="virtual-cards-grid">
+          <p class="empty">Aún no has comprado cartones virtuales en esta corrida.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: PORCENTAJES, CACHITO Y CORTE DE CAJA -->
+    <section id="tab-finanzas" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Parámetros de Porcentajes y El Cachito</h2>
+          <div class="form-grid-3">
+            <div class="form-row">
+              <label>% Premios Corrida</label>
+              <input type="number" id="cfgPctPremios" value="65" min="10" max="95" />
+            </div>
+            <div class="form-row">
+              <label>% Aporte Cachito</label>
+              <input type="number" id="cfgPctCachito" value="10" min="0" max="50" />
+            </div>
+            <div class="form-row">
+              <label>% Casa / Operación</label>
+              <input type="number" id="cfgPctCasa" value="25" min="0" max="80" />
+            </div>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label>% Premio Línea (de la bolsa)</label>
+              <input type="number" id="cfgPctLinea" value="20" min="0" max="50" />
+            </div>
+            <div class="form-row">
+              <label>% Premio Cartón Lleno</label>
+              <input type="number" id="cfgPctLleno" value="80" min="50" max="100" />
+            </div>
+          </div>
+
+          <hr />
+          <h3>Reglas Progresivas de El Cachito</h3>
+          <div class="form-grid-3">
+            <div class="form-row">
+              <label>Pozo Inicial ($ MXN)</label>
+              <input type="number" id="cfgCachitoBase" value="1500" min="0" />
+            </div>
+            <div class="form-row">
+              <label>Bola Tope Actual</label>
+              <input type="number" id="cfgBolaTope" value="35" min="24" max="75" />
+            </div>
+            <div class="form-row">
+              <label>Subir 1 bola cada (juegos)</label>
+              <input type="number" id="cfgJuegosSubir" value="2" min="1" max="20" />
+            </div>
+          </div>
+          <button type="button" class="btn btn-gold" id="btnSaveConfig">Guardar Parámetros</button>
+          <p id="cfgMsg" class="status-msg"></p>
+        </div>
+
+        <div class="card">
+          <h2>Acumulado Global de la Sesión (Corte de Caja)</h2>
+          <div class="kpi-grid">
+            <div class="kpi">
+              <span>Ventas Totales Acumuladas</span>
+              <strong id="sesVentasTotales">$0.00</strong>
+            </div>
+            <div class="kpi">
+              <span>Total Cartones Jugados</span>
+              <strong id="sesCartonesTotales">0</strong>
+            </div>
+            <div class="kpi highlight-gold">
+              <span>Premios Pagados</span>
+              <strong id="sesPremiosPagados">$0.00</strong>
+            </div>
+            <div class="kpi highlight-emerald">
+              <span>Utilidad Neta Casa</span>
+              <strong id="sesUtilidadCasa">$0.00</strong>
+            </div>
+          </div>
+
+          <h3>Historial de Corridas</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Cartón</th>
+                  <th>Cartones</th>
+                  <th>Venta</th>
+                  <th>Premios</th>
+                  <th>Cachito</th>
+                </tr>
+              </thead>
+              <tbody id="historyTableBody">
+                <tr><td colspan="6" class="empty">Aún no hay corridas finalizadas.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="btn-group">
+            <button type="button" class="btn btn-outline" id="btnExportCSV">Exportar Corte CSV</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/app.js"></script>
+</body>
+</html>

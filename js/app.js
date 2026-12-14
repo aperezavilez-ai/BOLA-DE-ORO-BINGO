@@ -1,0 +1,759 @@
+const CARD_TYPES = {
+  ROJO: { label: 'Cartón Rojo (Normal)', price: 10, cardsPerUnit: 1, colorClass: 'ROJO' },
+  VERDE: { label: 'Cartón Verde 2x1', price: 10, cardsPerUnit: 2, colorClass: 'VERDE' },
+  NEGRO15: { label: 'Cartón Negro Especial ($15)', price: 15, cardsPerUnit: 1, colorClass: 'NEGRO15' },
+  NEGRO20: { label: 'Cartón Negro Magna ($20)', price: 20, cardsPerUnit: 1, colorClass: 'NEGRO20' }
+};
+
+const state = {
+  corridaNumber: 1,
+  selectedType: 'ROJO',
+  salesLocked: false,
+  physicalLots: [],
+  virtualCards: [],
+  virtualCounter: 1,
+  drawnBalls: [],
+  config: {
+    pctPremios: 65,
+    pctCachito: 10,
+    pctCasa: 25,
+    pctLinea: 20,
+    pctLleno: 80,
+    cachitoPool: 1500,
+    bolaTope: 35,
+    bolaReinicio: 35,
+    juegosParaSubir: 2,
+    juegosSinCaer: 0
+  },
+  session: {
+    ventasTotales: 0,
+    cartonesTotales: 0,
+    premiosPagados: 0,
+    utilidadCasa: 0,
+    historial: []
+  },
+  pendingWinner: null,
+  paidClaims: [],
+  corridaPremiosPagados: 0,
+  cachitoWonThisCorrida: false,
+  operationMode: 'hybrid'
+};
+
+// Generador determinista de matriz 5x5 por folio para auditoría
+function generateCardMatrix(seedStr) {
+  let hash = 2166136261;
+  for (let i = 0; i < seedStr.length; i++) {
+    hash ^= seedStr.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const rand = () => {
+    hash += 0x6D2B79F5;
+    let t = Math.imul(hash ^ (hash >>> 15), 1 | hash);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  const ranges = [
+    [1, 15], [16, 30], [31, 45], [46, 60], [61, 75]
+  ];
+  const cols = ranges.map(([min, max], colIdx) => {
+    const pool = [];
+    for (let n = min; n <= max; n++) pool.push(n);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, 5);
+  });
+
+  const grid = [];
+  for (let r = 0; r < 5; r++) {
+    const row = [];
+    for (let c = 0; c < 5; c++) {
+      row.push(r === 2 && c === 2 ? 'FREE' : cols[c][r]);
+    }
+    grid.push(row);
+  }
+  return grid;
+}
+
+function getLetterForNumber(n) {
+  if (n <= 15) return 'B';
+  if (n <= 30) return 'I';
+  if (n <= 45) return 'N';
+  if (n <= 60) return 'G';
+  return 'O';
+}
+
+function escHtml(v) {
+  return String(v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+function formatMoney(val) {
+  return '$' + Number(val).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function computeCorridaFinance() {
+  const physCards = state.physicalLots.reduce((acc, l) => acc + l.cards, 0);
+  const physMoney = state.physicalLots.reduce((acc, l) => acc + l.amount, 0);
+  const virtCards = state.virtualCards.length;
+  const virtMoney = state.virtualCards.reduce((acc, c) => acc + c.paidAmount, 0);
+
+  const totalCards = physCards + virtCards;
+  const totalIncome = physMoney + virtMoney;
+  const bolsaPremios = totalIncome * (state.config.pctPremios / 100);
+  const aporteCachito = totalIncome * (state.config.pctCachito / 100);
+  const casa = totalIncome * (state.config.pctCasa / 100);
+
+  const premioLinea = bolsaPremios * (state.config.pctLinea / 100);
+  const premioLleno = bolsaPremios * (state.config.pctLleno / 100);
+  const pozoVivoCachito = state.config.cachitoPool + aporteCachito;
+
+  return {
+    totalCards,
+    totalIncome,
+    bolsaPremios,
+    aporteCachito,
+    casa,
+    premioLinea,
+    premioLleno,
+    pozoVivoCachito
+  };
+}
+
+const STORAGE_KEY = 'bolaDeOroBingo.v1';
+function saveState() {
+  try {
+    const { pendingWinner, ...rest } = state;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(rest));
+  } catch (e) { /* almacenamiento no disponible */ }
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved && typeof saved === 'object') {
+      Object.assign(state.config, saved.config || {});
+      Object.assign(state.session, saved.session || {});
+      state.corridaNumber = saved.corridaNumber || 1;
+      state.selectedType = saved.selectedType || 'ROJO';
+      state.salesLocked = !!saved.salesLocked;
+      state.physicalLots = Array.isArray(saved.physicalLots) ? saved.physicalLots : [];
+      state.virtualCards = Array.isArray(saved.virtualCards) ? saved.virtualCards : [];
+      state.virtualCounter = saved.virtualCounter || 1;
+      state.drawnBalls = Array.isArray(saved.drawnBalls) ? saved.drawnBalls : [];
+      state.paidClaims = Array.isArray(saved.paidClaims) ? saved.paidClaims : [];
+      state.operationMode = saved.operationMode || 'hybrid';
+    }
+  } catch (e) { /* estado guardado ilegible: se arranca limpio */ }
+}
+function restoreControlsFromState() {
+  document.getElementById('corridaNumber').value = state.corridaNumber;
+  document.getElementById('cfgPctPremios').value = state.config.pctPremios;
+  document.getElementById('cfgPctCachito').value = state.config.pctCachito;
+  document.getElementById('cfgPctCasa').value = state.config.pctCasa;
+  document.getElementById('cfgPctLinea').value = state.config.pctLinea;
+  document.getElementById('cfgPctLleno').value = state.config.pctLleno;
+  document.getElementById('cfgCachitoBase').value = state.config.cachitoPool;
+  document.getElementById('cfgBolaTope').value = state.config.bolaTope;
+  document.getElementById('cfgJuegosSubir').value = state.config.juegosParaSubir;
+  document.getElementById('operationMode').value = state.operationMode;
+  document.querySelectorAll('.color-option').forEach(b => b.classList.toggle('active', b.dataset.type === state.selectedType));
+  if (state.drawnBalls.length > 0) {
+    const last = state.drawnBalls[state.drawnBalls.length - 1];
+    const label = `${getLetterForNumber(last)}-${last}`;
+    document.getElementById('currentBall').textContent = label;
+    document.getElementById('virtualCurrentBall').textContent = label;
+    document.getElementById('recentBallsList').innerHTML = state.drawnBalls.slice(-5).reverse()
+      .map(b => `<span class="mini-ball">${getLetterForNumber(b)}-${b}</span>`).join('');
+  }
+  if (state.salesLocked) {
+    document.getElementById('cabinaStatusText').textContent = 'Venta cerrada · Sorteo en curso.';
+  }
+  renderHistory();
+  applyOperationMode();
+}
+
+function updateUI() {
+  const fin = computeCorridaFinance();
+  const typeObj = CARD_TYPES[state.selectedType];
+
+  document.getElementById('headerCachitoAmount').textContent = formatMoney(fin.pozoVivoCachito);
+  document.getElementById('headerCachitoLimit').textContent = `Sale hasta Bola #${state.config.bolaTope}`;
+
+  document.getElementById('lblCorridaNum').textContent = state.corridaNumber;
+  document.getElementById('cabinaCorridaNum').textContent = state.corridaNumber;
+  document.getElementById('kpiCartones').textContent = fin.totalCards;
+  document.getElementById('kpiIngreso').textContent = formatMoney(fin.totalIncome);
+  document.getElementById('kpiBolsa').textContent = formatMoney(fin.bolsaPremios);
+  document.getElementById('kpiAporteCachito').textContent = formatMoney(fin.aporteCachito);
+
+  document.getElementById('lblPctLinea').textContent = state.config.pctLinea;
+  document.getElementById('lblPctLleno').textContent = state.config.pctLleno;
+  document.getElementById('lblBolaTope1').textContent = state.config.bolaTope;
+  document.getElementById('kpiPremioLinea').textContent = formatMoney(fin.premioLinea);
+  document.getElementById('kpiPremioLleno').textContent = formatMoney(fin.premioLleno);
+  document.getElementById('kpiTotalConCachito').textContent = formatMoney(fin.premioLleno + fin.pozoVivoCachito);
+
+  document.getElementById('virtualPriceLabel').textContent = `${typeObj.label.split(' ')[1]} $${typeObj.price}`;
+  document.getElementById('virtualCachitoInfo').textContent = `${formatMoney(fin.pozoVivoCachito)} (Bola ≤ ${state.config.bolaTope})`;
+
+  // Cabina Cachito status
+  const ballCount = state.drawnBalls.length;
+  document.getElementById('ballCount').textContent = ballCount;
+  document.getElementById('virtualBallCount').textContent = ballCount;
+  const alertBar = document.getElementById('cachitoAlertBar');
+  if (ballCount <= state.config.bolaTope) {
+    alertBar.className = 'cachito-live-status active';
+    alertBar.innerHTML = `CACHITO ACTIVO: Sale hasta la bola #<strong>${state.config.bolaTope}</strong> (${formatMoney(fin.pozoVivoCachito)})`;
+  } else {
+    alertBar.className = 'cachito-live-status closed';
+    alertBar.innerHTML = `CACHITO CERRADO EN ESTA RONDA (Pasó la bola #${state.config.bolaTope}) · Se juega por el premio de la corrida.`;
+  }
+
+  // Sesión
+  document.getElementById('sesVentasTotales').textContent = formatMoney(state.session.ventasTotales);
+  document.getElementById('sesCartonesTotales').textContent = state.session.cartonesTotales;
+  document.getElementById('sesPremiosPagados').textContent = formatMoney(state.session.premiosPagados);
+  document.getElementById('sesUtilidadCasa').textContent = formatMoney(state.session.utilidadCasa);
+
+  renderLotsTable();
+  renderMasterBoard();
+  renderVirtualCards();
+  saveState();
+}
+
+function updateRangePreview() {
+  const start = parseInt(document.getElementById('folioStart').value, 10) || 0;
+  const end = parseInt(document.getElementById('folioEnd').value, 10) || 0;
+  const typeObj = CARD_TYPES[state.selectedType];
+  const preview = document.getElementById('rangePreview');
+
+  if (end < start || start <= 0) {
+    preview.innerHTML = `<span style="color:#f87171">El folio final debe ser mayor o igual al inicial.</span>`;
+    return;
+  }
+  const cards = end - start + 1;
+  if (state.selectedType === 'VERDE' && cards % 2 !== 0) {
+    preview.innerHTML = `<span style="color:#fbbf24">Cartones: <strong>${cards}</strong> · En Verde 2x1 la cantidad de folios debe ser par (2 cartones por $10).</span>`;
+    return;
+  }
+  const units = cards / typeObj.cardsPerUnit;
+  const amount = units * typeObj.price;
+  preview.innerHTML = `Cartones en rango: <strong>${cards}</strong> | Unidades cobradas: <strong>${units}</strong> | Total a cobrar: <strong>${formatMoney(amount)}</strong>`;
+}
+
+function registerPhysicalRange() {
+  const msg = document.getElementById('taquillaMsg');
+  if (state.salesLocked) {
+    msg.textContent = 'La venta de esta corrida ya está cerrada.';
+    return;
+  }
+  const serie = document.getElementById('folioSerie').value.trim().toUpperCase();
+  const start = parseInt(document.getElementById('folioStart').value, 10);
+  const end = parseInt(document.getElementById('folioEnd').value, 10);
+  const vendor = document.getElementById('vendorName').value.trim() || 'Taquilla';
+  const typeObj = CARD_TYPES[state.selectedType];
+
+  if (!start || !end || end < start) {
+    msg.textContent = 'Verifica que el folio inicial y final sean válidos.';
+    return;
+  }
+  const cards = end - start + 1;
+  if (state.selectedType === 'VERDE' && cards % 2 !== 0) {
+    msg.textContent = 'Promoción Verde 2x1 requiere un rango con número par de folios.';
+    return;
+  }
+
+  // Verificar traslape en misma serie
+  const overlap = state.physicalLots.some(l => l.serie === serie && !(end < l.start || start > l.end));
+  if (overlap) {
+    msg.textContent = 'Error: Ese rango de folios se traslapa con otro lote ya registrado.';
+    return;
+  }
+
+  const units = cards / typeObj.cardsPerUnit;
+  const amount = units * typeObj.price;
+
+  state.physicalLots.push({
+    id: Date.now(),
+    vendor,
+    type: state.selectedType,
+    serie,
+    start,
+    end,
+    cards,
+    amount
+  });
+
+  document.getElementById('folioStart').value = end + 1;
+  document.getElementById('folioEnd').value = end + 20;
+  msg.textContent = `Lote registrado: ${serie}${String(start).padStart(3, '0')} al ${serie}${String(end).padStart(3, '0')} (${formatMoney(amount)}).`;
+  updateRangePreview();
+  updateUI();
+}
+
+function renderLotsTable() {
+  const tbody = document.getElementById('lotsTableBody');
+  if (state.physicalLots.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="empty">Sin lotes registrados en esta corrida.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = state.physicalLots.map(lot => `
+    <tr>
+      <td>${escHtml(lot.vendor)}</td>
+      <td>${CARD_TYPES[lot.type].label}</td>
+      <td>${escHtml(lot.serie)}${String(lot.start).padStart(3, '0')} - ${escHtml(lot.serie)}${String(lot.end).padStart(3, '0')}</td>
+      <td>${lot.cards}</td>
+      <td>${formatMoney(lot.amount)}</td>
+      <td>${state.salesLocked ? '' : `<button type="button" class="btn btn-outline" onclick="removeLot(${lot.id})">X</button>`}</td>
+    </tr>
+  `).join('');
+}
+
+window.removeLot = function(id) {
+  state.physicalLots = state.physicalLots.filter(l => l.id !== id);
+  updateUI();
+};
+
+function renderMasterBoard() {
+  const board = document.getElementById('masterBoard');
+  const drawnSet = new Set(state.drawnBalls);
+  let html = '';
+  for (let n = 1; n <= 75; n++) {
+    html += `<div class="board-cell ${drawnSet.has(n) ? 'drawn' : ''}">${n}</div>`;
+  }
+  board.innerHTML = html;
+}
+
+function drawNextBall() {
+  if (!state.salesLocked) {
+    state.salesLocked = true;
+    document.getElementById('cabinaStatusText').textContent = 'Venta cerrada · Sorteo en curso.';
+  }
+  if (state.drawnBalls.length >= 75) return;
+
+  const drawnSet = new Set(state.drawnBalls);
+  const remaining = [];
+  for (let n = 1; n <= 75; n++) {
+    if (!drawnSet.has(n)) remaining.push(n);
+  }
+  const randomBuf = new Uint32Array(1);
+  const limit = Math.floor(4294967296 / remaining.length) * remaining.length;
+  do { crypto.getRandomValues(randomBuf); } while (randomBuf[0] >= limit);
+  const picked = remaining[randomBuf[0] % remaining.length];
+  state.drawnBalls.push(picked);
+
+  const label = `${getLetterForNumber(picked)}-${picked}`;
+  document.getElementById('currentBall').textContent = label;
+  document.getElementById('virtualCurrentBall').textContent = label;
+
+  const recent = state.drawnBalls.slice(-5).reverse();
+  document.getElementById('recentBallsList').innerHTML = recent
+    .map(b => `<span class="mini-ball">${getLetterForNumber(b)}-${b}</span>`)
+    .join('');
+
+  updateUI();
+}
+
+function buildTicketHTML(folioLabel, typeKey, matrix, manualMarks = []) {
+  const autoDaub = document.getElementById('autoDaubToggle')?.checked ?? true;
+  const drawnSet = new Set(state.drawnBalls);
+  const manualSet = new Set(manualMarks);
+  const headers = ['B', 'I', 'N', 'G', 'O'];
+
+  let cellsHTML = '';
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      const val = matrix[r][c];
+      if (val === 'FREE') {
+        cellsHTML += `<div class="ticket-cell free marked">LIBRE<span class="folio-tag">${folioLabel}</span></div>`;
+      } else {
+        const isMarked = autoDaub ? drawnSet.has(val) : manualSet.has(val);
+        cellsHTML += `<div class="ticket-cell ${isMarked ? 'marked' : ''}" data-folio="${folioLabel}" data-num="${val}">${val}</div>`;
+      }
+    }
+  }
+
+  return `
+    <div class="bingo-ticket ${typeKey}">
+      <div class="ticket-header">${headers.map(h => `<span>${h}</span>`).join('')}</div>
+      <div class="ticket-grid">${cellsHTML}</div>
+    </div>
+  `;
+}
+
+function checkWinningPattern(matrix, drawnBalls, claimType) {
+  const drawn = new Set(drawnBalls);
+  const isHit = (r, c) => matrix[r][c] === 'FREE' || drawn.has(matrix[r][c]);
+
+  if (claimType === 'LLENO') {
+    for (let r = 0; r < 5; r++) {
+      for (let c = 0; c < 5; c++) {
+        if (!isHit(r, c)) return false;
+      }
+    }
+    return true;
+  }
+
+  // Línea horizontal, vertical o diagonal
+  for (let i = 0; i < 5; i++) {
+    if ([0, 1, 2, 3, 4].every(c => isHit(i, c))) return true;
+    if ([0, 1, 2, 3, 4].every(r => isHit(r, i))) return true;
+  }
+  if ([0, 1, 2, 3, 4].every(i => isHit(i, i))) return true;
+  if ([0, 1, 2, 3, 4].every(i => isHit(i, 4 - i))) return true;
+  return false;
+}
+
+function buyVirtualCard() {
+  if (state.salesLocked) {
+    alert('La venta para esta corrida ya cerró.');
+    return;
+  }
+  const typeObj = CARD_TYPES[state.selectedType];
+  const countToEmit = typeObj.cardsPerUnit; // 2 si es VERDE 2x1
+  const pricePerCard = typeObj.price / countToEmit;
+
+  for (let i = 0; i < countToEmit; i++) {
+    const folio = `V-${String(state.virtualCounter++).padStart(3, '0')}`;
+    state.virtualCards.push({
+      folio,
+      type: state.selectedType,
+      paidAmount: pricePerCard,
+      matrix: generateCardMatrix(`CORRIDA-${state.corridaNumber}-${folio}`),
+      manualMarks: []
+    });
+  }
+  updateUI();
+}
+
+function renderVirtualCards() {
+  const grid = document.getElementById('virtualCardsGrid');
+  if (state.virtualCards.length === 0) {
+    grid.innerHTML = '<p class="empty">Aún no has comprado cartones virtuales en esta corrida.</p>';
+    return;
+  }
+  grid.innerHTML = state.virtualCards.map(card => {
+    const hasLleno = checkWinningPattern(card.matrix, state.drawnBalls, 'LLENO');
+    const hasLinea = checkWinningPattern(card.matrix, state.drawnBalls, 'LINEA');
+    const canClaim = hasLleno || hasLinea;
+    return `
+      <div class="virtual-card-wrapper">
+        <div><strong>Folio ${card.folio}</strong> · ${CARD_TYPES[card.type].label}</div>
+        ${buildTicketHTML(card.folio, card.type, card.matrix, card.manualMarks)}
+        <button type="button" class="btn ${canClaim ? 'btn-gold' : 'btn-outline'}"
+          ${canClaim ? '' : 'disabled'}
+          onclick="claimVirtualBingo('${card.folio}', '${hasLleno ? 'LLENO' : 'LINEA'}')">
+          ${hasLleno ? '¡CANTAR CARTÓN LLENO!' : hasLinea ? '¡CANTAR LÍNEA!' : 'Esperando patrón...'}
+        </button>
+      </div>
+    `;
+  }).join('');
+}
+
+window.claimVirtualBingo = function(folio, claimType) {
+  document.querySelector('[data-tab="cabina"]').click();
+  document.getElementById('validateFolioInput').value = folio;
+  document.getElementById('claimType').value = claimType;
+  validateFolio();
+};
+
+function validateFolio() {
+  const raw = document.getElementById('validateFolioInput').value.trim().toUpperCase();
+  const claimType = document.getElementById('claimType').value;
+  const box = document.getElementById('validationResult');
+  const preview = document.getElementById('validatedCardPreview');
+  const btnConfirm = document.getElementById('btnConfirmWinner');
+
+  btnConfirm.classList.add('hidden');
+  state.pendingWinner = null;
+
+  if (!raw) {
+    box.innerHTML = 'Escribe un número de folio.';
+    return;
+  }
+
+  let foundType = null;
+  let matrix = null;
+  let displayFolio = raw;
+
+  if (raw.startsWith('V-')) {
+    const vCard = state.virtualCards.find(c => c.folio === raw);
+    if (!vCard) {
+      box.innerHTML = `<span style="color:#f87171">Folio virtual <strong>${escHtml(raw)}</strong> no encontrado en esta corrida.</span>`;
+      preview.innerHTML = '';
+      return;
+    }
+    foundType = vCard.type;
+    matrix = vCard.matrix;
+  } else {
+    const match = raw.match(/^([A-Z]*)0*(\d+)$/);
+    if (!match) {
+      box.innerHTML = 'Formato de folio inválido.';
+      return;
+    }
+    const serie = match[1];
+    const num = parseInt(match[2], 10);
+    const lot = state.physicalLots.find(l => l.serie === serie && num >= l.start && num <= l.end);
+    if (!lot) {
+      box.innerHTML = `<span style="color:#f87171">ALERTA: El folio <strong>${escHtml(raw)}</strong> NO está dentro de los rangos vendidos en esta corrida.</span>`;
+      preview.innerHTML = '';
+      return;
+    }
+    foundType = lot.type;
+    displayFolio = `${serie}${String(num).padStart(3, '0')}`;
+    matrix = generateCardMatrix(`CORRIDA-${state.corridaNumber}-${displayFolio}`);
+  }
+
+  preview.innerHTML = buildTicketHTML(displayFolio, foundType, matrix);
+  const isWinner = checkWinningPattern(matrix, state.drawnBalls, claimType);
+  const fin = computeCorridaFinance();
+  const ballCount = state.drawnBalls.length;
+  const wonCachito = claimType === 'LLENO' && isWinner && ballCount <= state.config.bolaTope;
+
+  if (!isWinner) {
+    box.innerHTML = `<span style="color:#fbbf24">Folio <strong>${displayFolio}</strong> (${CARD_TYPES[foundType].label}) es válido, pero <strong>aún no completa ${claimType}</strong> con las ${ballCount} bolas cantadas.</span>`;
+    return;
+  }
+
+  if (state.paidClaims.some(p => p.folio === displayFolio && p.claimType === claimType)) {
+    box.innerHTML = `<span style="color:#f87171">ALERTA: El folio <strong>${escHtml(displayFolio)}</strong> ya cobró el premio ${claimType} en esta corrida. No se puede pagar dos veces.</span>`;
+    return;
+  }
+
+  const basePrize = claimType === 'LLENO' ? fin.premioLleno : fin.premioLinea;
+  const cachitoWonAmount = wonCachito ? fin.pozoVivoCachito : 0;
+  const totalPayout = basePrize + cachitoWonAmount;
+
+  box.innerHTML = `
+    <div style="color:#6ee7b7">
+      <strong>¡BINGO VÁLIDO! Folio ${displayFolio}</strong> (${CARD_TYPES[foundType].label})<br/>
+      Premio ${claimType}: <strong>${formatMoney(basePrize)}</strong><br/>
+      ${wonCachito ? `<strong>¡GANÓ EL CACHITO EN BOLA #${ballCount}! +${formatMoney(cachitoWonAmount)}</strong><br/>` : ''}
+      Total a pagar: <strong>${formatMoney(totalPayout)}</strong>
+    </div>
+  `;
+
+  state.pendingWinner = {
+    folio: displayFolio,
+    type: foundType,
+    claimType,
+    totalPayout,
+    wonCachito,
+    cachitoAmount: cachitoWonAmount
+  };
+  btnConfirm.classList.remove('hidden');
+}
+
+function confirmWinner() {
+  if (!state.pendingWinner) return;
+  const w = state.pendingWinner;
+  state.session.premiosPagados += w.totalPayout;
+  state.corridaPremiosPagados += w.totalPayout;
+  state.paidClaims.push({ folio: w.folio, claimType: w.claimType });
+  if (w.wonCachito) {
+    state.cachitoWonThisCorrida = true;
+    state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 1500;
+    state.config.bolaTope = state.config.bolaReinicio;
+    state.config.juegosSinCaer = 0;
+  }
+  alert(`Premio registrado para el folio ${w.folio} por ${formatMoney(w.totalPayout)}.`);
+  document.getElementById('btnConfirmWinner').classList.add('hidden');
+  state.pendingWinner = null;
+  updateUI();
+}
+
+function nextCorrida() {
+  const fin = computeCorridaFinance();
+  state.session.ventasTotales += fin.totalIncome;
+  state.session.cartonesTotales += fin.totalCards;
+  state.session.utilidadCasa += fin.casa;
+
+  // Pozo del Cachito: si cayó en esta corrida, reinicia a la base; si no, acumula.
+  if (state.cachitoWonThisCorrida) {
+    state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 1500;
+    state.config.bolaTope = state.config.bolaReinicio;
+    state.config.juegosSinCaer = 0;
+  } else {
+    state.config.cachitoPool = fin.pozoVivoCachito;
+    state.config.juegosSinCaer += 1;
+    if (state.config.juegosSinCaer >= state.config.juegosParaSubir) {
+      state.config.bolaTope += 1;
+      state.config.juegosSinCaer = 0;
+    }
+  }
+
+  const tiposJugados = [...new Set([
+    ...state.physicalLots.map(l => CARD_TYPES[l.type].label),
+    ...(state.virtualCards.length ? ['Virtual'] : [])
+  ])].join(' + ') || CARD_TYPES[state.selectedType].label;
+
+  state.session.historial.push({
+    num: state.corridaNumber,
+    type: tiposJugados,
+    cards: fin.totalCards,
+    income: fin.totalIncome,
+    bolsa: state.corridaPremiosPagados,
+    bolaTope: state.config.bolaTope
+  });
+
+  renderHistory();
+
+  state.cachitoWonThisCorrida = false;
+  state.corridaPremiosPagados = 0;
+  state.paidClaims = [];
+  state.corridaNumber += 1;
+  document.getElementById('corridaNumber').value = state.corridaNumber;
+  state.salesLocked = false;
+  state.physicalLots = [];
+  state.virtualCards = [];
+  state.drawnBalls = [];
+  document.getElementById('currentBall').textContent = '--';
+  document.getElementById('virtualCurrentBall').textContent = '--';
+  document.getElementById('recentBallsList').innerHTML = '';
+  document.getElementById('cabinaStatusText').textContent = 'Venta abierta · Puedes sacar bolas al cerrar venta.';
+  updateUI();
+}
+
+function renderHistory() {
+  const tbody = document.getElementById('historyTableBody');
+  if (state.session.historial.length === 0) return;
+  tbody.innerHTML = state.session.historial.map(h => `
+    <tr>
+      <td>#${h.num}</td>
+      <td>${h.type}</td>
+      <td>${h.cards}</td>
+      <td>${formatMoney(h.income)}</td>
+      <td>${formatMoney(h.bolsa)}</td>
+      <td>Bola #${h.bolaTope}</td>
+    </tr>
+  `).join('');
+}
+
+// Eventos
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+  });
+});
+
+document.querySelectorAll('.color-option').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.color-option').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.selectedType = btn.dataset.type;
+    updateRangePreview();
+    updateUI();
+  });
+});
+
+document.getElementById('folioStart').addEventListener('input', updateRangePreview);
+document.getElementById('folioEnd').addEventListener('input', updateRangePreview);
+document.getElementById('btnAddRange').addEventListener('click', registerPhysicalRange);
+document.getElementById('btnLockSales').addEventListener('click', () => {
+  state.salesLocked = true;
+  document.getElementById('taquillaMsg').textContent = 'Venta cerrada. Pasa a Cabina y Sorteo.';
+  document.getElementById('cabinaStatusText').textContent = 'Venta cerrada · Listo para iniciar sorteo.';
+  updateUI();
+});
+
+document.getElementById('btnDrawBall').addEventListener('click', drawNextBall);
+document.getElementById('btnNextCorrida').addEventListener('click', nextCorrida);
+document.getElementById('btnBuyVirtual').addEventListener('click', buyVirtualCard);
+document.getElementById('autoDaubToggle').addEventListener('change', renderVirtualCards);
+document.getElementById('btnValidateFolio').addEventListener('click', validateFolio);
+document.getElementById('btnConfirmWinner').addEventListener('click', confirmWinner);
+
+document.getElementById('btnSaveConfig').addEventListener('click', () => {
+  const sumaDistribucion = (parseFloat(document.getElementById('cfgPctPremios').value) || 0)
+    + (parseFloat(document.getElementById('cfgPctCachito').value) || 0)
+    + (parseFloat(document.getElementById('cfgPctCasa').value) || 0);
+  const sumaPremios = (parseFloat(document.getElementById('cfgPctLinea').value) || 0)
+    + (parseFloat(document.getElementById('cfgPctLleno').value) || 0);
+  if (sumaDistribucion !== 100) {
+    document.getElementById('cfgMsg').textContent = `Error: % Premios + % Cachito + % Casa deben sumar 100 (ahora suman ${sumaDistribucion}). No se guardó nada.`;
+    return;
+  }
+  if (sumaPremios !== 100) {
+    document.getElementById('cfgMsg').textContent = `Error: % Línea + % Cartón Lleno deben sumar 100 (ahora suman ${sumaPremios}). No se guardó nada.`;
+    return;
+  }
+  state.config.pctPremios = parseFloat(document.getElementById('cfgPctPremios').value) || 65;
+  state.config.pctCachito = parseFloat(document.getElementById('cfgPctCachito').value) || 10;
+  state.config.pctCasa = parseFloat(document.getElementById('cfgPctCasa').value) || 25;
+  state.config.pctLinea = parseFloat(document.getElementById('cfgPctLinea').value) || 20;
+  state.config.pctLleno = parseFloat(document.getElementById('cfgPctLleno').value) || 80;
+  state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 1500;
+  state.config.bolaTope = parseInt(document.getElementById('cfgBolaTope').value, 10) || 35;
+  state.config.bolaReinicio = state.config.bolaTope;
+  state.config.juegosParaSubir = parseInt(document.getElementById('cfgJuegosSubir').value, 10) || 2;
+  document.getElementById('cfgMsg').textContent = 'Parámetros actualizados correctamente.';
+  updateUI();
+});
+
+document.getElementById('btnExportCSV').addEventListener('click', () => {
+  const rows = [['Corrida', 'Carton', 'Cartones_Activos', 'Venta_MXN', 'Premios_Pagados_MXN', 'Bola_Tope']];
+  state.session.historial.forEach(h => {
+    rows.push([h.num, h.type, h.cards, h.income.toFixed(2), h.bolsa.toFixed(2), h.bolaTope]);
+  });
+  const csv = rows.map(r => r.join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'corte_bola_de_oro_bingo.csv';
+  a.click();
+});
+
+document.getElementById('corridaNumber').addEventListener('change', (e) => {
+  const n = parseInt(e.target.value, 10);
+  if (n >= 1) { state.corridaNumber = n; updateUI(); }
+});
+
+function applyOperationMode() {
+  const mode = state.operationMode;
+  const virtualTabBtn = document.querySelector('[data-tab="virtual"]');
+  if (virtualTabBtn) virtualTabBtn.style.display = mode === 'physical' ? 'none' : '';
+  const btnBuy = document.getElementById('btnBuyVirtual');
+  if (btnBuy) btnBuy.disabled = mode === 'physical';
+  const btnAdd = document.getElementById('btnAddRange');
+  if (btnAdd) btnAdd.disabled = mode === 'virtual';
+  if (mode === 'physical') {
+    const panel = document.getElementById('tab-virtual');
+    if (panel) panel.classList.remove('active');
+  }
+}
+window.applyOperationMode = applyOperationMode;
+document.getElementById('operationMode').addEventListener('change', (e) => {
+  state.operationMode = e.target.value;
+  applyOperationMode();
+  updateUI();
+});
+
+// Marcado manual: clic en celda cuando el auto-marcado está apagado
+document.addEventListener('click', (e) => {
+  const cell = e.target.closest('.ticket-cell[data-num]');
+  if (!cell) return;
+  const autoDaub = document.getElementById('autoDaubToggle')?.checked ?? true;
+  if (autoDaub) return;
+  const folio = cell.dataset.folio;
+  const num = parseInt(cell.dataset.num, 10);
+  const card = state.virtualCards.find(c => c.folio === folio);
+  if (card) {
+    const idx = card.manualMarks.indexOf(num);
+    if (idx >= 0) card.manualMarks.splice(idx, 1); else card.manualMarks.push(num);
+    updateUI();
+  } else {
+    cell.classList.toggle('marked');
+  }
+});
+
+loadState();
+restoreControlsFromState();
+applyOperationMode();
+updateRangePreview();
+updateUI();
