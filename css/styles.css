@@ -418,3 +418,13 @@ body.pantalla-mode .pantalla-view { display: block; }
   .pantalla-stage #pTombolaCanvas { width: 320px; height: 320px; }
   .pantalla-ball { width: 130px; height: 130px; font-size: 2.2rem; }
 }
+
+/* ---------- Sorteo automático ---------- */
+.auto-draw-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem;
+  margin-top: 0.75rem; padding: 0.75rem;
+  background: var(--panel-alt); border: 1px solid var(--border); border-radius: 8px;
+}
+.auto-interval-label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+.auto-interval-select { width: auto; }
+.auto-status { font-size: 0.83rem; color: var(--gold-dark); font-weight: 600; }
