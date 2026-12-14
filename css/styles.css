@@ -428,3 +428,34 @@ body.pantalla-mode .pantalla-view { display: block; }
 .auto-interval-label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
 .auto-interval-select { width: auto; }
 .auto-status { font-size: 0.83rem; color: var(--gold-dark); font-weight: 600; }
+
+/* ---------- Bolas de colores por letra (15 por letra, un color por letra) ---------- */
+.ballface { position: relative; color: #ffffff; }
+.ball-B { background: radial-gradient(circle at 32% 30%, #93c5fd, #2563eb 55%, #1e40af) !important; }
+.ball-I { background: radial-gradient(circle at 32% 30%, #fca5a5, #dc2626 55%, #991b1b) !important; }
+.ball-N { background: radial-gradient(circle at 32% 30%, #ffffff, #e8ecf1 55%, #9aa7b5) !important; }
+.ball-G { background: radial-gradient(circle at 32% 30%, #86efac, #16a34a 55%, #166534) !important; }
+.ball-O { background: radial-gradient(circle at 32% 30%, #d8b4fe, #7c3aed 55%, #5b21b6) !important; }
+.ball-letter {
+  position: absolute; top: 6%; left: 50%; transform: translateX(-50%);
+  font-size: 0.34em; font-weight: 800; letter-spacing: 1px; line-height: 1;
+  color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+.ball-N .ball-letter { color: #64748b; text-shadow: none; }
+.ball-circle {
+  width: 58%; aspect-ratio: 1; border-radius: 50%;
+  background: #ffffff; color: #1f2937;
+  display: grid; place-items: center;
+  font-size: 0.6em; font-weight: 800; line-height: 1;
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+.ballbg-B { background: #2563eb !important; color: #ffffff !important; border-color: #1e40af !important; }
+.ballbg-I { background: #dc2626 !important; color: #ffffff !important; border-color: #991b1b !important; }
+.ballbg-N { background: #e8ecf1 !important; color: #334155 !important; border-color: #9aa7b5 !important; }
+.ballbg-G { background: #16a34a !important; color: #ffffff !important; border-color: #166534 !important; }
+.ballbg-O { background: #7c3aed !important; color: #ffffff !important; border-color: #5b21b6 !important; }
+.ballchip-B { background: #2563eb; color: #ffffff; border-color: #1e40af; }
+.ballchip-I { background: #dc2626; color: #ffffff; border-color: #991b1b; }
+.ballchip-N { background: #eef1f5; color: #334155; border-color: #9aa7b5; }
+.ballchip-G { background: #16a34a; color: #ffffff; border-color: #166534; }
+.ballchip-O { background: #7c3aed; color: #ffffff; border-color: #5b21b6; }

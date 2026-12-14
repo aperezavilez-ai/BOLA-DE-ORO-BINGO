@@ -82,6 +82,24 @@ function generateCardMatrix(seedStr) {
   return grid;
 }
 
+// Color oficial de las bolas por letra (juego clasico de 75 bolas, 15 por letra)
+const BALL_COLORS = {
+  B: ['#93c5fd', '#2563eb', '#1e40af'],
+  I: ['#fca5a5', '#dc2626', '#991b1b'],
+  N: ['#ffffff', '#e8ecf1', '#9aa7b5'],
+  G: ['#86efac', '#16a34a', '#166534'],
+  O: ['#d8b4fe', '#7c3aed', '#5b21b6']
+};
+
+function setBallFace(el, n) {
+  if (!el) return;
+  el.classList.remove('ballface', 'ball-B', 'ball-I', 'ball-N', 'ball-G', 'ball-O');
+  if (n == null || isNaN(n)) { el.textContent = '--'; return; }
+  const letter = getLetterForNumber(n);
+  el.classList.add('ballface', 'ball-' + letter);
+  el.innerHTML = `<span class="ball-letter">${letter}</span><span class="ball-circle">${n}</span>`;
+}
+
 function getLetterForNumber(n) {
   if (n <= 15) return 'B';
   if (n <= 30) return 'I';
@@ -176,8 +194,8 @@ function restoreControlsFromState() {
     document.getElementById('virtualCurrentBall').textContent = label;
     document.getElementById('recentBallsList').innerHTML = state.drawnBalls.slice(-5).reverse()
       .map(b => `<span class="mini-ball">${getLetterForNumber(b)}-${b}</span>`).join('');
-    const podiumRestore = document.getElementById('podiumBall');
-    if (podiumRestore) podiumRestore.textContent = label;
+    setBallFace(document.getElementById('podiumBall'), last);
+    setBallFace(document.getElementById('currentBall'), last);
   }
   if (state.salesLocked) {
     document.getElementById('cabinaStatusText').textContent = 'Venta cerrada · Sorteo en curso.';
@@ -333,7 +351,9 @@ function renderMasterBoard() {
   const drawnSet = new Set(state.drawnBalls);
   let html = '';
   for (let n = 1; n <= 75; n++) {
-    html += `<div class="board-cell ${drawnSet.has(n) ? 'drawn' : ''}">${n}</div>`;
+    html += drawnSet.has(n)
+      ? `<div class="board-cell drawn ballbg-${getLetterForNumber(n)}">${n}</div>`
+      : `<div class="board-cell">${n}</div>`;
   }
   board.innerHTML = html;
 }
@@ -462,19 +482,21 @@ function tombolaStep() {
   ctx.lineWidth = 1; ctx.strokeStyle = '#d4d0c4';
   ctx.beginPath(); ctx.arc(CX, CY, R + 9, 0, Math.PI * 2); ctx.stroke();
 
-  // bolas (las ya cantadas salen de la esfera)
+  // bolas de colores por letra, con circulo blanco y numero (como las reales)
   for (const b of bs) {
     if (drawnSet.has(b.n) || b.n === tombola.exitedBall) continue;
+    const cols = BALL_COLORS[getLetterForNumber(b.n)];
     const g = ctx.createRadialGradient(b.x - 4, b.y - 5, 2, b.x, b.y, BALL_R);
-    const letter = getLetterForNumber(b.n);
-    if (letter === 'N') { g.addColorStop(0, '#fdf6d8'); g.addColorStop(1, '#d4af37'); }
-    else if (letter === 'B' || letter === 'G') { g.addColorStop(0, '#ffffff'); g.addColorStop(1, '#d9d5c9'); }
-    else { g.addColorStop(0, '#f4f2ec'); g.addColorStop(1, '#b9b3a4'); }
+    g.addColorStop(0, cols[0]); g.addColorStop(0.55, cols[1]); g.addColorStop(1, cols[2]);
     ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
     ctx.fillStyle = g; ctx.fill();
-    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(150,119,31,0.55)'; ctx.stroke();
-    ctx.fillStyle = '#3a352a';
-    ctx.font = 'bold 10px Segoe UI, sans-serif';
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.stroke();
+    // circulo blanco central con el numero
+    ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R * 0.62, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.stroke();
+    ctx.fillStyle = '#1f2937';
+    ctx.font = `bold ${Math.max(9, BALL_R * 0.72)}px Segoe UI, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(b.n), b.x, b.y + 0.5);
   }
@@ -511,13 +533,13 @@ function pickNextBallNumber() {
 function commitDraw(picked) {
   state.drawnBalls.push(picked);
   const label = `${getLetterForNumber(picked)}-${picked}`;
-  document.getElementById('currentBall').textContent = label;
+  setBallFace(document.getElementById('currentBall'), picked);
   document.getElementById('virtualCurrentBall').textContent = label;
-  document.getElementById('podiumBall').textContent = label;
+  setBallFace(document.getElementById('podiumBall'), picked);
 
   const recent = state.drawnBalls.slice(-5).reverse();
   document.getElementById('recentBallsList').innerHTML = recent
-    .map(b => `<span class="mini-ball">${getLetterForNumber(b)}-${b}</span>`)
+    .map(b => `<span class="mini-ball ballchip-${getLetterForNumber(b)}">${getLetterForNumber(b)}-${b}</span>`)
     .join('');
 
   updateUI();
@@ -562,7 +584,7 @@ function drawNextBall(onDone) {
 
     // Fase 2: la bola recorre el canal completo frente al usuario
     const travelDist = Math.max(60, track.clientWidth - 64);
-    travel.textContent = label;
+    setBallFace(travel, picked);
     travel.style.opacity = '1';
     const roll = travel.animate([
       { transform: 'translate(0, 0) rotate(0deg)' },
@@ -574,7 +596,7 @@ function drawNextBall(onDone) {
     roll.onfinish = () => {
       // Fase 3: la bola se muestra en grande en el pedestal
       travel.style.opacity = '0';
-      podium.textContent = label;
+      setBallFace(podium, picked);
       podium.animate([
         { transform: 'scale(0.4)', opacity: '0.3' },
         { transform: 'scale(1.12)', opacity: '1', offset: 0.6 },
@@ -846,8 +868,8 @@ function nextCorrida() {
   state.virtualCards = [];
   state.drawnBalls = [];
   document.getElementById('currentBall').textContent = '--';
-  const podiumReset = document.getElementById('podiumBall');
-  if (podiumReset) podiumReset.textContent = '--';
+  setBallFace(document.getElementById('podiumBall'), null);
+  setBallFace(document.getElementById('currentBall'), null);
   const travelReset = document.getElementById('travelBall');
   if (travelReset) travelReset.style.opacity = '0';
   const tombolaStatusReset = document.getElementById('tombolaStatus');
@@ -966,11 +988,11 @@ function renderPantalla() {
   document.getElementById('pCachitoLimit').textContent = `Sale hasta Bola #${state.config.bolaTope}`;
   document.getElementById('pBallCount').textContent = state.drawnBalls.length;
   const last = state.drawnBalls[state.drawnBalls.length - 1];
-  document.getElementById('pPodiumBall').textContent = last ? `${getLetterForNumber(last)}-${last}` : '--';
+  setBallFace(document.getElementById('pPodiumBall'), last != null ? last : null);
   document.getElementById('pRecentBalls').innerHTML = state.drawnBalls.slice(-5).reverse()
-    .map(b => `<span class="mini-ball">${getLetterForNumber(b)}-${b}</span>`).join('');
+    .map(b => `<span class="mini-ball ballchip-${getLetterForNumber(b)}">${getLetterForNumber(b)}-${b}</span>`).join('');
   document.getElementById('pDrawnChips').innerHTML = state.drawnBalls.length
-    ? state.drawnBalls.map(b => `<span class="mini-ball drawn-chip">${getLetterForNumber(b)}-${b}</span>`).join('')
+    ? state.drawnBalls.map(b => `<span class="mini-ball drawn-chip ballchip-${getLetterForNumber(b)}">${getLetterForNumber(b)}-${b}</span>`).join('')
     : '<span class="muted">Aún no se canta ninguna bola.</span>';
   if (!tombola.animating) {
     document.getElementById('pTombolaStatus').textContent = state.drawnBalls.length
@@ -995,7 +1017,7 @@ function pantallaAnimateStart(label) {
     status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
     tombola.agitation = 1.6;
     const travelDist = Math.max(60, track.clientWidth - 84);
-    travel.textContent = label;
+    setBallFace(travel, parseInt(label.split('-')[1], 10));
     travel.style.opacity = '1';
     const roll = travel.animate([
       { transform: 'translate(0, 0) rotate(0deg)' },
@@ -1005,7 +1027,7 @@ function pantallaAnimateStart(label) {
     ], { duration: DRAW_TRAVEL_MS, easing: 'cubic-bezier(.25,.7,.35,1)' });
     roll.onfinish = () => {
       travel.style.opacity = '0';
-      podium.textContent = label;
+      setBallFace(podium, parseInt(label.split('-')[1], 10));
       podium.animate([
         { transform: 'scale(0.4)', opacity: '0.3' },
         { transform: 'scale(1.1)', opacity: '1', offset: 0.6 },
