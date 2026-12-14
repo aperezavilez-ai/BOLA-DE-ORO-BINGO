@@ -27,7 +27,9 @@ const state = {
     bolaTope: 35,
     bolaReinicio: 35,
     juegosParaSubir: 2,
-    juegosSinCaer: 0
+    juegosSinCaer: 0,
+    bankSize: 200,
+    bankSalt: 'BOLA-DE-ORO-2026'
   },
   session: {
     ventasTotales: 0,
@@ -183,6 +185,12 @@ function restoreControlsFromState() {
   document.getElementById('cfgCachitoBase').value = state.config.cachitoPool;
   document.getElementById('cfgBolaTope').value = state.config.bolaTope;
   document.getElementById('cfgJuegosSubir').value = state.config.juegosParaSubir;
+  const cfgBankSizeEl = document.getElementById('cfgBankSize');
+  if (cfgBankSizeEl) cfgBankSizeEl.value = state.config.bankSize;
+  const cfgBankSaltEl = document.getElementById('cfgBankSalt');
+  if (cfgBankSaltEl) cfgBankSaltEl.value = state.config.bankSalt;
+  const bankSizeViewEl = document.getElementById('bankSizeView');
+  if (bankSizeViewEl) bankSizeViewEl.value = state.config.bankSize;
   document.getElementById('operationMode').value = state.operationMode;
   const autoSel = document.getElementById('autoInterval');
   if (autoSel) autoSel.value = String(state.autoPauseSec || 5);
@@ -289,6 +297,10 @@ function registerPhysicalRange() {
     msg.textContent = 'Verifica que el folio inicial y final sean válidos.';
     return;
   }
+  if (end > state.config.bankSize) {
+    msg.textContent = `Ese rango pasa del tamaño del banco (${state.config.bankSize} folios por color). Un folio fuera del banco no existe y no se puede vender.`;
+    return;
+  }
   const cards = end - start + 1;
   if (state.selectedType === 'VERDE' && cards % 2 !== 0) {
     msg.textContent = 'Promoción Verde 2x1 requiere un rango con número par de folios.';
@@ -356,6 +368,106 @@ function renderMasterBoard() {
       : `<div class="board-cell">${n}</div>`;
   }
   board.innerHTML = html;
+}
+
+
+/* ================= BANCO DE CARTONES =================
+   La matriz de un carton fisico depende SOLO de su folio, su color, su
+   serie y la clave del banco: el carton impreso es el mismo en todas
+   las corridas y el validador lo reconoce siempre. */
+function bankSeed(type, serie, folioNum) {
+  return `BANCO|${state.config.bankSalt}|${type}|${(serie || '').toUpperCase()}|${String(folioNum).padStart(4, '0')}`;
+}
+function generateBankMatrix(type, serie, folioNum) {
+  return generateCardMatrix(bankSeed(type, serie, folioNum));
+}
+function cardVerifyCode(type, serie, folioNum) {
+  const seed = bankSeed(type, serie, folioNum) + '|CODIGO';
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  let code = '';
+  let h = hash >>> 0;
+  for (let i = 0; i < 4; i++) {
+    code += alphabet[h % alphabet.length];
+    h = (Math.imul(h ^ (h >>> 13), 16777619) >>> 0);
+  }
+  return code;
+}
+function renderPrintableCard(type, serie, folioNum) {
+  const matrix = generateBankMatrix(type, serie, folioNum);
+  const folioLabel = `${(serie || '').toUpperCase()}${String(folioNum).padStart(3, '0')}`;
+  const code = cardVerifyCode(type, serie, folioNum);
+  const headers = ['B', 'I', 'N', 'G', 'O'];
+  let cells = '';
+  for (let r = 0; r < 5; r++) {
+    for (let c = 0; c < 5; c++) {
+      const val = matrix[r][c];
+      cells += val === 'FREE'
+        ? `<div class="ticket-cell free">LIBRE</div>`
+        : `<div class="ticket-cell">${val}</div>`;
+    }
+  }
+  return `
+    <div class="bingo-ticket ${type} printable">
+      <div class="ticket-header">${headers.map(h => `<span>${h}</span>`).join('')}</div>
+      <div class="ticket-grid">${cells}</div>
+      <div class="ticket-footer">
+        <span class="ticket-brand">BOLA DE ORO BINGO</span>
+        <span class="ticket-folio">FOLIO ${folioLabel}</span>
+        <span class="ticket-code">Cód. ${code}</span>
+      </div>
+    </div>`;
+}
+
+function openPrintSheet(type) {
+  const serie = (document.getElementById('bankSerie').value || 'A').trim().toUpperCase();
+  const from = parseInt(document.getElementById('printFrom').value, 10) || 1;
+  const to = parseInt(document.getElementById('printTo').value, 10) || from;
+  const msg = document.getElementById('bankMsg');
+  if (to < from || from < 1) { msg.textContent = 'Revisa el rango a imprimir.'; return; }
+  if (to > state.config.bankSize) { msg.textContent = `El banco solo tiene ${state.config.bankSize} folios por color. Amplíalo en Porcentajes y Corte si necesitas más.`; return; }
+  if (to - from + 1 > 400) { msg.textContent = 'Imprime en tandas de máximo 400 cartones para no saturar el navegador.'; return; }
+
+  let cards = '';
+  for (let f = from; f <= to; f++) cards += renderPrintableCard(type, serie, f);
+  const typeLabel = CARD_TYPES[type].label;
+  const win = window.open('', '_blank');
+  if (!win) { msg.textContent = 'Tu navegador bloqueó la ventana de impresión. Permite ventanas emergentes para este sitio.'; return; }
+  win.document.write(`<!DOCTYPE html>
+<html lang="es"><head><meta charset="UTF-8" />
+<title>Banco de cartones ${typeLabel} — Bola de Oro Bingo</title>
+<style>
+  @page { size: letter; margin: 10mm; }
+  * { box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; color: #23211c; }
+  .sheet-head { text-align: center; margin-bottom: 8px; }
+  .sheet-head h1 { font-size: 15px; margin: 0; letter-spacing: 1px; }
+  .sheet-head p { margin: 2px 0 0; font-size: 11px; color: #555; }
+  .sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .bingo-ticket { border: 1.5px solid #999; border-radius: 8px; overflow: hidden; page-break-inside: avoid; }
+  .bingo-ticket.ROJO { --ticket: #b3352c; } .bingo-ticket.VERDE { --ticket: #1e7a46; }
+  .bingo-ticket.NEGRO15, .bingo-ticket.NEGRO20 { --ticket: #26262a; }
+  .ticket-header { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-weight: 800; font-size: 20px; color: #fff; background: var(--ticket); padding: 4px 10px; letter-spacing: 3px; }
+  .ticket-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1.5px; background: #ccc; border-top: 1.5px solid #999; border-bottom: 1.5px solid #999; padding: 0; margin: 6px; }
+  .ticket-cell { background: #fff; aspect-ratio: 1; display: grid; place-items: center; font-weight: 700; font-size: 17px; }
+  .ticket-cell.free { font-size: 9px; color: #96771f; }
+  .ticket-footer { display: flex; justify-content: space-between; align-items: center; padding: 0 10px 8px; font-size: 10px; }
+  .ticket-brand { font-weight: 700; letter-spacing: 0.5px; color: #96771f; }
+  .ticket-folio { font-weight: 800; font-size: 13px; }
+  .ticket-code { font-weight: 700; color: #555; }
+  @media print { .sheet-head { display: none; } }
+</style></head>
+<body>
+  <div class="sheet-head"><h1>BOLA DE ORO BINGO — ${typeLabel}</h1><p>Serie ${serie} · Folios ${from} al ${to} · En el diálogo elige «Guardar como PDF» o imprime directo. Esta franja no sale en la impresión.</p></div>
+  <div class="sheet">${cards}</div>
+  <script>window.onload = function() { setTimeout(function() { window.print(); }, 350); };<\/script>
+</body></html>`);
+  win.document.close();
+  msg.textContent = `Hoja generada: ${to - from + 1} cartones ${typeLabel} (serie ${serie}, folios ${from}–${to}).`;
 }
 
 /* ================= TOMBOLA =================
@@ -733,6 +845,7 @@ function validateFolio() {
   let foundType = null;
   let matrix = null;
   let displayFolio = raw;
+  let expectedCode = null;
 
   if (raw.startsWith('V-')) {
     const vCard = state.virtualCards.find(c => c.folio === raw);
@@ -751,6 +864,11 @@ function validateFolio() {
     }
     const serie = match[1];
     const num = parseInt(match[2], 10);
+    if (num > state.config.bankSize) {
+      box.innerHTML = `<span style="color:#b91c1c">ALERTA: El folio <strong>${escHtml(raw)}</strong> NO existe en el banco de cartones (el banco tiene ${state.config.bankSize} folios por color). Cartón fuera del sistema.</span>`;
+      preview.innerHTML = '';
+      return;
+    }
     const lot = state.physicalLots.find(l => l.serie === serie && num >= l.start && num <= l.end);
     if (!lot) {
       box.innerHTML = `<span style="color:#b91c1c">ALERTA: El folio <strong>${escHtml(raw)}</strong> NO está dentro de los rangos vendidos en esta corrida.</span>`;
@@ -759,7 +877,8 @@ function validateFolio() {
     }
     foundType = lot.type;
     displayFolio = `${serie}${String(num).padStart(3, '0')}`;
-    matrix = generateCardMatrix(`CORRIDA-${state.corridaNumber}-${displayFolio}`);
+    matrix = generateBankMatrix(lot.type, serie, num);
+    expectedCode = cardVerifyCode(lot.type, serie, num);
   }
 
   preview.innerHTML = buildTicketHTML(displayFolio, foundType, matrix);
@@ -769,7 +888,7 @@ function validateFolio() {
   const wonCachito = claimType === 'LLENO' && isWinner && ballCount <= state.config.bolaTope;
 
   if (!isWinner) {
-    box.innerHTML = `<span style="color:#b45309">Folio <strong>${displayFolio}</strong> (${CARD_TYPES[foundType].label}) es válido, pero <strong>aún no completa ${claimType}</strong> con las ${ballCount} bolas cantadas.</span>`;
+    box.innerHTML = `<span style="color:#b45309">Folio <strong>${displayFolio}</strong> (${CARD_TYPES[foundType].label}) es válido, pero <strong>aún no completa ${claimType}</strong> con las ${ballCount} bolas cantadas.</span>${expectedCode ? `<br/>Código de verificación del cartón impreso debe ser: <strong>${expectedCode}</strong> — compáralo con el papel antes de pagar.` : ''}`;
     return;
   }
 
@@ -788,6 +907,7 @@ function validateFolio() {
       Premio ${claimType}: <strong>${formatMoney(basePrize)}</strong><br/>
       ${wonCachito ? `<strong>¡GANÓ EL CACHITO EN BOLA #${ballCount}! +${formatMoney(cachitoWonAmount)}</strong><br/>` : ''}
       Total a pagar: <strong>${formatMoney(totalPayout)}</strong>
+      ${expectedCode ? `<br/>Código de verificación esperado: <strong>${expectedCode}</strong> — debe coincidir con el impreso en el cartón de papel.` : ''}
     </div>
   `;
 
@@ -1114,6 +1234,10 @@ document.getElementById('btnSaveConfig').addEventListener('click', () => {
   state.config.bolaTope = parseInt(document.getElementById('cfgBolaTope').value, 10) || 35;
   state.config.bolaReinicio = state.config.bolaTope;
   state.config.juegosParaSubir = parseInt(document.getElementById('cfgJuegosSubir').value, 10) || 2;
+  state.config.bankSize = parseInt(document.getElementById('cfgBankSize').value, 10) || 200;
+  state.config.bankSalt = document.getElementById('cfgBankSalt').value.trim() || 'BOLA-DE-ORO-2026';
+  const bankSizeViewSave = document.getElementById('bankSizeView');
+  if (bankSizeViewSave) bankSizeViewSave.value = state.config.bankSize;
   document.getElementById('cfgMsg').textContent = 'Parámetros actualizados correctamente.';
   updateUI();
 });
@@ -1127,6 +1251,19 @@ if (autoIntervalEl) {
   autoIntervalEl.addEventListener('change', (e) => {
     state.autoPauseSec = parseInt(e.target.value, 10) || 5;
     saveState();
+  });
+}
+
+document.querySelectorAll('[data-print-type]').forEach(btn => {
+  btn.addEventListener('click', () => openPrintSheet(btn.dataset.printType));
+});
+const btnPreviewCardEl = document.getElementById('btnPreviewCard');
+if (btnPreviewCardEl) {
+  btnPreviewCardEl.addEventListener('click', () => {
+    const type = document.getElementById('previewType').value;
+    const folio = parseInt(document.getElementById('previewFolio').value, 10) || 1;
+    const serie = (document.getElementById('bankSerie').value || 'A').trim().toUpperCase();
+    document.getElementById('bankPreview').innerHTML = renderPrintableCard(type, serie, folio);
   });
 }
 

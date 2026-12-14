@@ -459,3 +459,15 @@ body.pantalla-mode .pantalla-view { display: block; }
 .ballchip-N { background: #eef1f5; color: #334155; border-color: #9aa7b5; }
 .ballchip-G { background: #16a34a; color: #ffffff; border-color: #166534; }
 .ballchip-O { background: #7c3aed; color: #ffffff; border-color: #5b21b6; }
+
+/* ---------- Banco de cartones ---------- */
+.bingo-ticket.printable { padding-bottom: 0; }
+.ticket-footer {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 10px 8px; background: #ffffff;
+  border-top: 1px solid var(--border); font-size: 0.68rem;
+}
+.ticket-brand { font-weight: 700; letter-spacing: 0.5px; color: var(--gold-dark); }
+.ticket-folio { font-weight: 800; font-size: 0.85rem; color: var(--text); }
+.ticket-code { font-weight: 700; color: var(--muted); }
+#bankPreview .bingo-ticket { margin-top: 0.5rem; }

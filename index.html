@@ -39,6 +39,7 @@
     <button class="tab-btn" data-tab="cabina">2. Cabina y Sorteo</button>
     <button class="tab-btn" data-tab="virtual">3. Sala Virtual (En Línea)</button>
     <button class="tab-btn" data-tab="finanzas">4. Porcentajes y Corte</button>
+    <button class="tab-btn" data-tab="banco">5. Banco de Cartones</button>
   </nav>
 
   <main class="container">
@@ -344,6 +345,19 @@
               <input type="number" id="cfgJuegosSubir" value="2" min="1" max="20" />
             </div>
           </div>
+          <hr />
+          <h3>Banco de Cartones (inventario y clave)</h3>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label>Folios por color en el banco</label>
+              <input type="number" id="cfgBankSize" value="200" min="10" max="5000" />
+            </div>
+            <div class="form-row">
+              <label>Clave del banco (secreta)</label>
+              <input type="text" id="cfgBankSalt" value="BOLA-DE-ORO-2026" />
+            </div>
+          </div>
+          <p class="muted">La clave define las matrices impresas. <strong>Si la cambias después de imprimir, los cartones ya impresos dejan de validar.</strong> Fíjala una vez, imprime tu banco y no la vuelvas a tocar.</p>
           <button type="button" class="btn btn-gold" id="btnSaveConfig">Guardar Parámetros</button>
           <p id="cfgMsg" class="status-msg"></p>
         </div>
@@ -390,6 +404,69 @@
           <div class="btn-group">
             <button type="button" class="btn btn-outline" id="btnExportCSV">Exportar Corte CSV</button>
           </div>
+        </div>
+      </div>
+    </section>
+
+
+    <!-- TAB 5: BANCO DE CARTONES -->
+    <section id="tab-banco" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Banco de Cartones Foliados</h2>
+          <p class="muted">Cada cartón del banco existe una sola vez: su folio, su color y su matriz de números salen de la clave del banco. Lo que imprimas aquí es exactamente lo que el Validador de Cabina va a reconocer, corrida tras corrida.</p>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label>Serie del banco</label>
+              <input type="text" id="bankSerie" value="A" maxlength="4" />
+            </div>
+            <div class="form-row">
+              <label>Folios por color (tamaño del banco)</label>
+              <input type="number" id="bankSizeView" value="200" min="10" disabled />
+            </div>
+          </div>
+          <div class="form-row">
+            <label>Rango a imprimir</label>
+            <div class="form-grid-2">
+              <input type="number" id="printFrom" value="1" min="1" />
+              <input type="number" id="printTo" value="20" min="1" />
+            </div>
+          </div>
+          <h3>Descargar para imprimir (PDF)</h3>
+          <p class="muted">Se abre la hoja lista para imprimir: elige <strong>Guardar como PDF</strong> en el diálogo de impresión o mándala directo a la impresora. Salen 4 cartones por hoja tamaño carta.</p>
+          <div class="btn-group">
+            <button type="button" class="btn btn-gold" data-print-type="ROJO">PDF Rojos</button>
+            <button type="button" class="btn btn-gold" data-print-type="VERDE">PDF Verdes 2x1</button>
+            <button type="button" class="btn btn-gold" data-print-type="NEGRO15">PDF Negros $15</button>
+            <button type="button" class="btn btn-gold" data-print-type="NEGRO20">PDF Negros $20</button>
+          </div>
+          <p id="bankMsg" class="status-msg"></p>
+          <div class="info-box">
+            <strong>Protección contra folios fuera de juego:</strong> un folio solo puede ganar si (1) existe en este banco, (2) su rango se registró como vendido en la corrida, (3) su matriz coincide con la del banco (clave secreta) y (4) su código de verificación impreso coincide con el que muestra el validador. Un cartón fotocopiado o inventado no pasa esas cuatro puertas, y ningún folio puede cobrar dos veces el mismo premio.
+          </div>
+        </div>
+        <div class="card">
+          <h2>Vista previa del cartón impreso</h2>
+          <div class="form-grid-3">
+            <div class="form-row">
+              <label>Color</label>
+              <select id="previewType">
+                <option value="ROJO">Rojo</option>
+                <option value="VERDE">Verde 2x1</option>
+                <option value="NEGRO15">Negro $15</option>
+                <option value="NEGRO20">Negro $20</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label>Folio</label>
+              <input type="number" id="previewFolio" value="1" min="1" />
+            </div>
+            <div class="form-row">
+              <label>&nbsp;</label>
+              <button type="button" class="btn btn-outline full-width" id="btnPreviewCard">Ver cartón</button>
+            </div>
+          </div>
+          <div id="bankPreview"></div>
         </div>
       </div>
     </section>
