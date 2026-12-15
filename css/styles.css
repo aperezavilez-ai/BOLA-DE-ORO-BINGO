@@ -702,3 +702,14 @@ body.pantalla-mode {
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
 }
 .drawn-display, .recent-balls { color: var(--text); }
+
+/* ---------- Juegos internos: figuras ---------- */
+.pattern-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem; margin-top: 0.9rem; padding: 0.8rem; background: rgba(233, 199, 102, 0.05); border: 1px solid rgba(233, 199, 102, 0.22); border-radius: 12px; }
+.pattern-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.pattern-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; width: 92px; }
+.pattern-cell { aspect-ratio: 1; background: #0b101f; border: 1px solid #2a3352; border-radius: 3px; }
+.pattern-cell.on { background: linear-gradient(180deg, #f7dc7d, #c9a227); border-color: #f3df94; box-shadow: 0 0 6px rgba(233, 199, 102, 0.5); }
+.pattern-grid-lg { width: 190px; gap: 5px; margin: 0.6rem auto; }
+.pattern-grid-lg .pattern-cell { border-radius: 6px; border-width: 2px; }
+.pantalla-pattern { text-align: center; margin: 0.8rem auto; padding: 1rem; max-width: 520px; background: linear-gradient(180deg, rgba(23, 30, 54, 0.92), rgba(13, 17, 33, 0.94)); border: 1px solid rgba(233, 199, 102, 0.4); border-radius: 16px; }
+.p-pattern-note { color: #f0d98c; font-size: 1.05rem; letter-spacing: 0.4px; }

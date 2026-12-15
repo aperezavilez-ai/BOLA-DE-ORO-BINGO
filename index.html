@@ -183,6 +183,10 @@
               <select id="tClaimType">
                 <option value="LLENO">Cartón Lleno (Aplica Cachito si Bola &le; Tope)</option>
                 <option value="LINEA">Línea (Horizontal / Vertical / Diagonal)</option>
+                <option value="LINEA_SUPERIOR">Línea Superior</option>
+                <option value="ESQUINAS">4 Esquinas</option>
+                <option value="FIGURA" class="claim-figura-option">Figura en juego (sin figura lanzada)</option>
+                <option value="REGALO">Cartón Lleno con Figura Regalada</option>
               </select>
             </div>
           </div>
@@ -274,6 +278,27 @@
             <input type="range" id="voiceRate" class="voice-volume" min="60" max="150" value="100" />
             <span class="auto-status" id="autoStatus">Sorteo manual: un clic por bola.</span>
           </div>
+          <div class="pattern-bar">
+            <div class="pattern-controls">
+              <label class="auto-interval-label" for="patternSelect">Juego interno &mdash; Figura:</label>
+              <select id="patternSelect" class="auto-interval-select">
+                <option value="LINEA_SUPERIOR">Línea superior</option>
+                <option value="ESQUINAS">4 esquinas</option>
+                <option value="L">Figura L</option>
+                <option value="O">Figura O (marco)</option>
+                <option value="X">Figura X</option>
+                <option value="Y">Figura Y</option>
+                <option value="T">Figura T</option>
+                <option value="CRUZ">Cruz (+)</option>
+                <option value="DIAMANTE">Diamante</option>
+              </select>
+              <button type="button" class="btn btn-gold" id="btnLaunchPattern">Lanzar figura</button>
+              <button type="button" class="btn btn-emerald" id="btnRandomPattern">Al azar</button>
+              <button type="button" class="btn btn-outline" id="btnClearPattern">Quitar</button>
+            </div>
+            <div id="patternPreview"></div>
+            <p class="auto-status" id="patternStatus">Sin figura lanzada en esta corrida.</p>
+          </div>
           <p class="muted pantalla-hint">La pantalla de exhibición muestra únicamente la tómbola y el sorteo en vivo. Abre la ventana, muévela a tu TV o proyector y ponla en pantalla completa desde esa ventana.</p>
 
           <h3>Tablero General &mdash; B &middot; I &middot; N &middot; G &middot; O</h3>
@@ -297,6 +322,10 @@
             <select id="claimType">
               <option value="LLENO">Cartón Lleno (Aplica Cachito si Bola &le; Tope)</option>
               <option value="LINEA">Línea (Horizontal / Vertical / Diagonal)</option>
+              <option value="LINEA_SUPERIOR">Línea Superior</option>
+              <option value="ESQUINAS">4 Esquinas</option>
+              <option value="FIGURA" class="claim-figura-option">Figura en juego (sin figura lanzada)</option>
+              <option value="REGALO">Cartón Lleno con Figura Regalada</option>
             </select>
           </div>
 
@@ -375,6 +404,10 @@
             <div class="form-row">
               <label>% Premio Cartón Lleno</label>
               <input type="number" id="cfgPctLleno" value="80" min="50" max="100" />
+            </div>
+            <div class="form-row">
+              <label>% Juego Interno / Figuras (de la bolsa)</label>
+              <input type="number" id="cfgPctInterno" value="10" min="0" max="100" />
             </div>
           </div>
 
@@ -561,6 +594,7 @@
       </div>
 
       <div class="pantalla-winner hidden" id="pWinner"></div>
+      <div class="pantalla-pattern hidden" id="pPattern"></div>
 
       <div class="pantalla-drawn">
         <div class="podium-label">Tablero General &mdash; B &middot; I &middot; N &middot; G &middot; O</div>
