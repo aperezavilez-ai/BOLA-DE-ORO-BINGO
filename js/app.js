@@ -43,6 +43,7 @@ const state = {
   speedFactor: 1,
   voiceOn: true,
   voiceVolume: 0.8,
+  voiceRate: 1,
   paidClaims: [],
   corridaPremiosPagados: 0,
   cachitoWonThisCorrida: false,
@@ -177,6 +178,7 @@ function loadState() {
       state.speedFactor = saved.speedFactor || 1;
       state.voiceOn = saved.voiceOn !== false;
       state.voiceVolume = (typeof saved.voiceVolume === 'number') ? saved.voiceVolume : 0.8;
+      state.voiceRate = (typeof saved.voiceRate === 'number') ? saved.voiceRate : 1;
       state.operationMode = saved.operationMode || 'hybrid';
     }
   } catch (e) { /* estado guardado ilegible: se arranca limpio */ }
@@ -206,6 +208,8 @@ function restoreControlsFromState() {
   if (voiceToggleEl) voiceToggleEl.checked = state.voiceOn !== false;
   const voiceVolumeEl = document.getElementById('voiceVolume');
   if (voiceVolumeEl) voiceVolumeEl.value = Math.round((state.voiceVolume ?? 0.8) * 100);
+  const voiceRateEl = document.getElementById('voiceRate');
+  if (voiceRateEl) voiceRateEl.value = Math.round((state.voiceRate ?? 1) * 100);
   document.querySelectorAll('.color-option').forEach(b => b.classList.toggle('active', b.dataset.type === state.selectedType));
   if (state.drawnBalls.length > 0) {
     const last = state.drawnBalls[state.drawnBalls.length - 1];
@@ -370,16 +374,24 @@ window.removeLot = function(id) {
   updateUI();
 };
 
-function renderMasterBoard() {
-  const board = document.getElementById('masterBoard');
+function boardRowsHTML(cellClass) {
   const drawnSet = new Set(state.drawnBalls);
   let html = '';
-  for (let n = 1; n <= 75; n++) {
-    html += drawnSet.has(n)
-      ? `<div class="board-cell drawn ballbg-${getLetterForNumber(n)}">${n}</div>`
-      : `<div class="board-cell">${n}</div>`;
+  for (const L of ['B', 'I', 'N', 'G', 'O']) {
+    html += `<div class="board-row"><div class="board-letter ballbg-${L}">${L}</div><div class="board-cells">`;
+    for (let k = 1; k <= 15; k++) {
+      const n = 'BINGO'.indexOf(L) * 15 + k;
+      html += drawnSet.has(n)
+        ? `<div class="${cellClass} drawn ballbg-${L}">${n}</div>`
+        : `<div class="${cellClass}">${n}</div>`;
+    }
+    html += '</div></div>';
   }
-  board.innerHTML = html;
+  return html;
+}
+function renderMasterBoard() {
+  const board = document.getElementById('masterBoard');
+  if (board) board.innerHTML = boardRowsHTML('board-cell');
 }
 
 
@@ -680,6 +692,8 @@ function tombolaStep() {
 }
 
 const pantallaChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('bolaDeOroPantalla') : null;
+let pantallaSeenAt = 0;
+function isPantallaConnected() { return Date.now() - pantallaSeenAt < 7000; }
 function sendPantallaEvent(obj) {
   const payload = { ...obj, t: Date.now() };
   if (pantallaChannel) pantallaChannel.postMessage(payload);
@@ -710,12 +724,14 @@ function speakText(text) {
     if (es) u.voice = es;
     u.lang = es ? es.lang : 'es-MX';
     u.volume = Math.min(1, Math.max(0, state.voiceVolume ?? 0.8));
-    u.rate = 0.92;
+    u.rate = Math.min(1.5, Math.max(0.6, state.voiceRate ?? 1));
+    u.pitch = 1.05;
     window.speechSynthesis.speak(u);
   } catch (e) { /* voz no disponible en este navegador */ }
 }
+const LETTER_NAMES = { B: 'Be', I: 'I', N: 'Ene', G: 'Ge', O: 'O' };
 function speakBall(n) {
-  speakText(`${getLetterForNumber(n)}. ${n}.`);
+  speakText(`${LETTER_NAMES[getLetterForNumber(n)]} ${n}`);
 }
 
 function commitDraw(picked) {
@@ -732,7 +748,7 @@ function commitDraw(picked) {
 
   updateUI();
   sendPantallaEvent({ type: 'draw-commit', label });
-  speakBall(picked);
+  if (!isPantallaConnected()) speakBall(picked);
 }
 
 function drawNextBall(onDone) {
@@ -1162,7 +1178,7 @@ function afterAutoBall() {
   const virtualLleno = state.virtualCards.some(c => checkWinningPattern(c.matrix, state.drawnBalls, 'LLENO'));
   if (virtualLleno) {
     stopAuto('Sorteo automático DETENIDO: un cartón virtual cantó CARTÓN LLENO. Valídalo en el Validador de Cartón Ganador.');
-    speakText('¡Bingo! Se cantó cartón lleno. El sorteo se pausa para validar el folio.');
+    if (!isPantallaConnected()) speakText('¡Bingo! Se cantó cartón lleno. El sorteo se pausa para validar el folio.');
     document.getElementById('tombolaStatus').textContent = 'Sorteo detenido: hay un posible BINGO por validar.';
     return;
   }
@@ -1203,7 +1219,7 @@ function startAuto() {
   }
   autoDraw.mode = 'running';
   autoUI();
-  setAutoStatus('Sorteo automático en curso: girando la tómbola…');
+  setAutoStatus('Sorteo automático en curso: girando la tómbola…' + (isPantallaConnected() ? ' Pantalla conectada: el recorrido y el canto se ven y se escuchan en la TV.' : ''));
   sendPantallaEvent({ type: 'auto-start' });
   drawNextBall(afterAutoBall);
 }
@@ -1220,9 +1236,8 @@ function renderPantalla() {
   setBallFace(document.getElementById('pPodiumBall'), last != null ? last : null);
   document.getElementById('pRecentBalls').innerHTML = state.drawnBalls.slice(-5).reverse()
     .map(b => `<span class="mini-ball ballchip-${getLetterForNumber(b)}">${getLetterForNumber(b)}-${b}</span>`).join('');
-  document.getElementById('pDrawnChips').innerHTML = state.drawnBalls.length
-    ? state.drawnBalls.map(b => `<span class="mini-ball drawn-chip ballchip-${getLetterForNumber(b)}">${getLetterForNumber(b)}-${b}</span>`).join('')
-    : '<span class="muted">Aún no se canta ninguna bola.</span>';
+  const pBoard = document.getElementById('pBoard');
+  if (pBoard) pBoard.innerHTML = boardRowsHTML('board-cell p-board-cell');
   if (!tombola.animating) {
     document.getElementById('pTombolaStatus').textContent = state.drawnBalls.length
       ? `Última bola cantada: ${getLetterForNumber(last)}-${last}. Esperando la siguiente…`
@@ -1230,58 +1245,61 @@ function renderPantalla() {
   }
 }
 
-function pantallaAnimateStart(label, spinMs, travelMs) {
-  spinMs = spinMs || DRAW_SPIN_MS;
-  travelMs = travelMs || DRAW_TRAVEL_MS;
-  const track = document.getElementById('pChannelTrack');
-  const travel = document.getElementById('pTravelBall');
-  const podium = document.getElementById('pPodiumBall');
+let lastPantallaEventT = 0;
+let pLastBall = -1;
+function pantallaSyncFromState() {
+  loadState();
+  const last = state.drawnBalls[state.drawnBalls.length - 1];
+  if (last != null && last !== pLastBall) {
+    pLastBall = last;
+    pantallaPlayBall(last);
+  } else {
+    renderPantalla();
+  }
+}
+function pantallaPlayBall(n) {
+  const label = `${getLetterForNumber(n)}-${n}`;
   const status = document.getElementById('pTombolaStatus');
-  if (!track || !travel) return;
+  const travel = document.getElementById('pTravelBall');
+  const track = document.getElementById('pChannelTrack');
   tombola.animating = true;
-  tombola.exiting = parseInt(label.split('-')[1], 10) || null;
+  tombola.exiting = n;
   tombola.exitedBall = null;
   tombola.agitation = 3.2;
-  status.textContent = 'La tómbola está girando…';
-  if (typeof travel.animate !== 'function') { tombola.animating = false; tombola.agitation = 1; return; }
+  renderPantalla();
+  if (status) status.textContent = 'La tómbola está girando…';
   setTimeout(() => {
-    status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
+    if (status) status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
     tombola.agitation = 1.6;
+    if (!track || !travel || typeof travel.animate !== 'function') { finishPantallaPlay(); return; }
     const travelDist = Math.max(60, track.clientWidth - 84);
-    setBallFace(travel, parseInt(label.split('-')[1], 10));
+    setBallFace(travel, n);
     travel.style.opacity = '1';
+    const rollDeg = Math.round((travelDist / (2 * Math.PI * 31)) * 360);
     const roll = travel.animate([
       { transform: 'translate(0, 0) rotate(0deg)' },
-      { transform: `translate(${travelDist * 0.35}px, -9px) rotate(300deg)`, offset: 0.35 },
-      { transform: `translate(${travelDist * 0.7}px, 0px) rotate(620deg)`, offset: 0.7 },
-      { transform: `translate(${travelDist}px, -4px) rotate(900deg)` }
-    ], { duration: travelMs, easing: 'cubic-bezier(.25,.7,.35,1)' });
-    roll.onfinish = () => {
-      travel.style.opacity = '0';
-      setBallFace(podium, parseInt(label.split('-')[1], 10));
-      podium.animate([
-        { transform: 'scale(0.4)', opacity: '0.3' },
-        { transform: 'scale(1.1)', opacity: '1', offset: 0.6 },
-        { transform: 'scale(1)', opacity: '1' }
-      ], { duration: 450, easing: 'ease-out' });
-      status.textContent = `Bola cantada: ${label}.`;
-      tombola.agitation = 1;
-      tombola.animating = false;
-    };
-  }, spinMs);
+      { transform: `translate(${travelDist * 0.30}px, -6px) rotate(${Math.round(rollDeg * 0.3)}deg)`, offset: 0.3 },
+      { transform: `translate(${travelDist * 0.65}px, 0px) rotate(${Math.round(rollDeg * 0.65)}deg)`, offset: 0.65 },
+      { transform: `translate(${travelDist}px, 0px) rotate(${rollDeg}deg)` }
+    ], { duration: 1300, easing: 'cubic-bezier(.25,.7,.35,1)' });
+    roll.onfinish = () => { travel.style.opacity = '0'; finishPantallaPlay(); };
+  }, 700);
+  function finishPantallaPlay() {
+    tombola.animating = false;
+    tombola.agitation = 1;
+    renderPantalla();
+    if (status) status.textContent = `Bola cantada: ${label}.`;
+    speakBall(n);
+  }
 }
-
-let lastPantallaEventT = 0;
 function handlePantallaEvent(data) {
   if (!data || !data.type || data.t === lastPantallaEventT) return;
   lastPantallaEventT = data.t;
-  if (data.type === 'draw-start') {
-    pantallaAnimateStart(data.label, data.spinMs, data.travelMs);
-  } else if (data.type === 'auto-wait') {
-    document.getElementById('pTombolaStatus').textContent = `Sorteo automático: siguiente bola en ${data.sec} s…`;
+  if (data.type === 'auto-wait') {
+    const st = document.getElementById('pTombolaStatus');
+    if (st && !tombola.animating) st.textContent = `Sorteo automático: siguiente bola en ${data.sec} s…`;
   } else if (data.type === 'draw-commit') {
-    loadState();
-    renderPantalla();
+    pantallaSyncFromState();
   }
 }
 
@@ -1372,6 +1390,14 @@ const voiceVolumeEl2 = document.getElementById('voiceVolume');
 if (voiceVolumeEl2) {
   voiceVolumeEl2.addEventListener('input', (e) => {
     state.voiceVolume = (parseInt(e.target.value, 10) || 0) / 100;
+    saveState();
+  });
+}
+
+const voiceRateEl2 = document.getElementById('voiceRate');
+if (voiceRateEl2) {
+  voiceRateEl2.addEventListener('input', (e) => {
+    state.voiceRate = (parseInt(e.target.value, 10) || 100) / 100;
     saveState();
   });
 }
@@ -1485,14 +1511,26 @@ tombolaInit();
 if (IS_PANTALLA) {
   document.body.classList.add('pantalla-mode');
   renderPantalla();
+  pLastBall = state.drawnBalls.length ? state.drawnBalls[state.drawnBalls.length - 1] : -1;
+  const beat = () => {
+    try { localStorage.setItem('bolaDeOroHola', String(Date.now())); } catch (e) { /* sin almacenamiento */ }
+    if (pantallaChannel) { try { pantallaChannel.postMessage({ type: 'hola', t: Date.now() }); } catch (e) { /* canal cerrado */ } }
+  };
+  beat();
+  setInterval(beat, 2500);
   if (pantallaChannel) pantallaChannel.onmessage = (e) => handlePantallaEvent(e.data);
   window.addEventListener('storage', (e) => {
     if (e.key === 'bolaDeOroEvento' && e.newValue) {
       try { handlePantallaEvent(JSON.parse(e.newValue)); } catch (err) { /* evento ilegible */ }
     } else if (e.key === STORAGE_KEY) {
-      loadState();
-      renderPantalla();
+      pantallaSyncFromState();
     }
+  });
+}
+if (!IS_PANTALLA) {
+  if (pantallaChannel) pantallaChannel.onmessage = (e) => { if (e.data && e.data.type === 'hola') pantallaSeenAt = Date.now(); };
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'bolaDeOroHola' && e.newValue) pantallaSeenAt = Date.now();
   });
 }
 applyOperationMode();
