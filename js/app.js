@@ -451,7 +451,7 @@ function renderPrintableCard(type, serie, folioNum) {
     for (let c = 0; c < 5; c++) {
       const val = matrix[r][c];
       cells += val === 'FREE'
-        ? `<div class="ticket-cell free">BOLA DE ORO<span class="folio-tag">${folioLabel}</span></div>`
+        ? `<div class="ticket-cell free"><span>BOLA DE</span><span>ORO</span><span class="folio-tag">${folioLabel}</span></div>`
         : `<div class="ticket-cell">${val}</div>`;
     }
   }
@@ -506,19 +506,20 @@ function drawCardPNG(type, serie, folioNum) {
     const val = matrix[r][c];
     const cx = pad + (cell + gap) * c + cell / 2, cy = gy + (cell + gap) * r + cell / 2;
     if (val === 'FREE') {
-      x.fillStyle = '#96771f'; x.font = '800 31px Arial, sans-serif';
-      x.fillText('BOLA DE ORO', cx, cy - 22);
-      x.fillStyle = color; x.font = '800 47px Arial, sans-serif';
-      x.fillText(folioLabel, cx, cy + 28);
+      x.fillStyle = '#96771f'; x.font = '800 35px Arial, sans-serif';
+      x.fillText('BOLA DE', cx, cy - 48);
+      x.fillText('ORO', cx, cy - 8);
+      x.fillStyle = color; x.font = '800 45px Arial, sans-serif';
+      x.fillText(folioLabel, cx, cy + 42);
     } else {
       x.fillStyle = color; x.font = '800 94px Arial, sans-serif';
       x.fillText(String(val), cx, cy + 5);
     }
   }
   const fy = gy + (cell + gap) * 5 + 40;
-  x.fillStyle = '#ffffff'; x.font = '700 33px Arial, sans-serif';
+  x.fillStyle = '#ffffff'; x.font = '700 27px Arial, sans-serif';
   x.textAlign = 'left'; x.fillText('BOLA DE ORO BINGO', pad, fy);
-  x.textAlign = 'center'; x.font = '800 37px Arial, sans-serif';
+  x.textAlign = 'center'; x.font = '800 34px Arial, sans-serif';
   x.fillText(`FOLIO ${folioLabel}`, W / 2, fy);
   x.textAlign = 'right'; x.font = '700 33px Arial, sans-serif';
   x.fillText(`Cod. ${code}`, W - pad, fy);
@@ -989,7 +990,7 @@ function buildTicketHTML(folioLabel, typeKey, matrix, manualMarks = []) {
     for (let c = 0; c < 5; c++) {
       const val = matrix[r][c];
       if (val === 'FREE') {
-        cellsHTML += `<div class="ticket-cell free marked">BOLA DE ORO<span class="folio-tag">${folioLabel}</span></div>`;
+        cellsHTML += `<div class="ticket-cell free marked"><span>BOLA DE</span><span>ORO</span><span class="folio-tag">${folioLabel}</span></div>`;
       } else {
         const isMarked = autoDaub ? drawnSet.has(val) : manualSet.has(val);
         cellsHTML += `<div class="ticket-cell ${isMarked ? 'marked' : ''}" data-folio="${folioLabel}" data-num="${val}">${val}</div>`;
