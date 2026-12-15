@@ -503,3 +503,33 @@ body.pantalla-mode .pantalla-view { display: block; }
 .pantalla-board .board-letter { flex-basis: 54px; font-size: 1.7rem; border-radius: 10px; }
 .pantalla-board .board-cells { gap: 6px; }
 .p-board-cell { font-size: 1.2rem; border-radius: 8px; padding: 0.35rem 0; }
+
+/* Banco: folios que ya existen, listos para descargar por color */
+.bank-status-list { display: flex; flex-direction: column; gap: 0.55rem; margin-top: 0.4rem; }
+.bank-row {
+  display: flex; align-items: center; gap: 0.7rem;
+  background: var(--panel-alt); border: 1px solid var(--border);
+  border-radius: 10px; padding: 0.6rem 0.75rem;
+}
+.bank-dot { flex: 0 0 18px; width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.25); }
+.bank-dot.dot-ROJO { background: #b3352c; }
+.bank-dot.dot-VERDE { background: #1e7a46; }
+.bank-dot.dot-NEGRO15, .bank-dot.dot-NEGRO20 { background: #26262a; }
+.bank-row-info { flex: 1; display: flex; flex-direction: column; }
+.bank-row-info span { font-size: 0.82rem; color: var(--muted); }
+.bank-row-btns { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+
+/* Ganador en la pantalla del publico */
+.pantalla-winner {
+  margin-top: 1rem; background: var(--panel); border: 2px solid var(--gold);
+  border-radius: 14px; padding: 1rem 1.2rem 1.2rem; text-align: center;
+  box-shadow: 0 10px 30px rgba(160, 125, 30, 0.25);
+}
+.p-winner-banner {
+  font-size: 1.6rem; font-weight: 800; color: var(--gold-dark); letter-spacing: 0.5px;
+  animation: winnerPulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes winnerPulse { from { transform: scale(1); } to { transform: scale(1.03); } }
+.p-winner-card { display: flex; justify-content: center; margin-top: 0.8rem; }
+.p-winner-card .bingo-ticket { width: 360px; box-shadow: 0 8px 22px rgba(35, 33, 28, 0.25); }
+.ticket-cell.free { font-size: 0.5rem; letter-spacing: 0.4px; line-height: 1.15; padding: 1px; }

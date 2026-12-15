@@ -279,6 +279,9 @@
           <button type="button" class="btn btn-emerald full-width hidden" id="btnConfirmWinner">
             Confirmar Ganador y Registrar Pago
           </button>
+          <button type="button" class="btn btn-outline full-width hidden" id="btnHideWinner">
+            Quitar ganador de la pantalla
+          </button>
         </div>
       </div>
     </section>
@@ -431,31 +434,20 @@
         <div class="card">
           <h2>Banco de Cartones Foliados</h2>
           <p class="muted">Cada cartón del banco existe una sola vez: su folio, su color y su matriz de números salen de la clave del banco. Lo que imprimas aquí es exactamente lo que el Validador de Cabina va a reconocer, corrida tras corrida.</p>
-          <div class="form-grid-2">
+          <p class="muted">El banco <strong>ya existe</strong>: los folios están creados y listos aquí mismo. Descarga el PDF del color que necesites y mándalo a imprimir (elige <strong>Guardar como PDF</strong> en el diálogo, o directo a la impresora; salen 4 cartones por hoja carta). Si te faltan, un solo botón crea más.</p>
+          <div id="bankStatusList" class="bank-status-list"></div>
+          <button type="button" class="btn btn-gold full-width" id="btnBankGrow" style="margin-top:0.7rem">Crear 100 folios más por color</button>
+          <div class="form-grid-2" style="margin-top:0.9rem">
             <div class="form-row">
-              <label>Serie del banco</label>
-              <input type="text" id="bankSerie" value="A" maxlength="4" />
+              <label>Serie del banco (opcional)</label>
+              <input type="text" id="bankSerie" value="" placeholder="Ej. A" maxlength="4" />
             </div>
             <div class="form-row">
               <label>Folios por color (tamaño del banco)</label>
               <input type="number" id="bankSizeView" value="200" min="10" disabled />
             </div>
           </div>
-          <div class="form-row">
-            <label>Rango a imprimir</label>
-            <div class="form-grid-2">
-              <input type="number" id="printFrom" value="1" min="1" />
-              <input type="number" id="printTo" value="20" min="1" />
-            </div>
-          </div>
-          <h3>Descargar para imprimir (PDF)</h3>
-          <p class="muted">Se abre la hoja lista para imprimir: elige <strong>Guardar como PDF</strong> en el diálogo de impresión o mándala directo a la impresora. Salen 4 cartones por hoja tamaño carta.</p>
-          <div class="btn-group">
-            <button type="button" class="btn btn-gold" data-print-type="ROJO">PDF Rojos</button>
-            <button type="button" class="btn btn-gold" data-print-type="VERDE">PDF Verdes 2x1</button>
-            <button type="button" class="btn btn-gold" data-print-type="NEGRO15">PDF Negros $15</button>
-            <button type="button" class="btn btn-gold" data-print-type="NEGRO20">PDF Negros $20</button>
-          </div>
+          <p class="muted">Ojo: si escribes una serie, nace un banco distinto. Imprime y vende siempre con la misma serie que uses en Taquilla.</p>
           <p id="bankMsg" class="status-msg"></p>
           <div class="info-box">
             <strong>Protección contra folios fuera de juego:</strong> un folio solo puede ganar si (1) existe en este banco, (2) su rango se registró como vendido en la corrida, (3) su matriz coincide con la del banco (clave secreta) y (4) su código de verificación impreso coincide con el que muestra el validador. Un cartón fotocopiado o inventado no pasa esas cuatro puertas, y ningún folio puede cobrar dos veces el mismo premio.
@@ -529,6 +521,8 @@
           <div class="ball-counter-badge pantalla-counter">Bola #<strong id="pBallCount">0</strong> / 75</div>
         </div>
       </div>
+
+      <div class="pantalla-winner hidden" id="pWinner"></div>
 
       <div class="pantalla-drawn">
         <div class="podium-label">Tablero General &mdash; B &middot; I &middot; N &middot; G &middot; O</div>

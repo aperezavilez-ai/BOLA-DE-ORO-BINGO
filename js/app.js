@@ -29,6 +29,7 @@ const state = {
     juegosParaSubir: 2,
     juegosSinCaer: 0,
     bankSize: 200,
+    bankSerie: '',
     bankSalt: 'BOLA-DE-ORO-2026'
   },
   session: {
@@ -44,6 +45,7 @@ const state = {
   voiceOn: true,
   voiceVolume: 0.8,
   voiceRate: 1,
+  lastWinner: null,
   paidClaims: [],
   corridaPremiosPagados: 0,
   cachitoWonThisCorrida: false,
@@ -174,6 +176,7 @@ function loadState() {
       state.virtualCounter = saved.virtualCounter || 1;
       state.drawnBalls = Array.isArray(saved.drawnBalls) ? saved.drawnBalls : [];
       state.paidClaims = Array.isArray(saved.paidClaims) ? saved.paidClaims : [];
+      state.lastWinner = saved.lastWinner || null;
       state.autoPauseSec = saved.autoPauseSec || 5;
       state.speedFactor = saved.speedFactor || 1;
       state.voiceOn = saved.voiceOn !== false;
@@ -199,6 +202,9 @@ function restoreControlsFromState() {
   if (cfgBankSaltEl) cfgBankSaltEl.value = state.config.bankSalt;
   const bankSizeViewEl = document.getElementById('bankSizeView');
   if (bankSizeViewEl) bankSizeViewEl.value = state.config.bankSize;
+  const bankSerieViewEl = document.getElementById('bankSerie');
+  if (bankSerieViewEl) bankSerieViewEl.value = state.config.bankSerie || '';
+  renderBankStatus();
   document.getElementById('operationMode').value = state.operationMode;
   const autoSel = document.getElementById('autoInterval');
   if (autoSel) autoSel.value = String(state.autoPauseSec || 5);
@@ -229,6 +235,8 @@ function restoreControlsFromState() {
 }
 
 function updateUI() {
+  const bwEl = document.getElementById('btnHideWinner');
+  if (bwEl) bwEl.classList.toggle('hidden', !state.lastWinner);
   const fin = computeCorridaFinance();
   const typeObj = CARD_TYPES[state.selectedType];
 
@@ -389,6 +397,17 @@ function boardRowsHTML(cellClass) {
   }
   return html;
 }
+const btnHideWinnerEl = document.getElementById('btnHideWinner');
+if (btnHideWinnerEl) {
+  btnHideWinnerEl.addEventListener('click', () => {
+    state.lastWinner = null;
+    saveState();
+    sendPantallaEvent({ type: 'winner-clear' });
+    btnHideWinnerEl.classList.add('hidden');
+    document.getElementById('validationResult').innerHTML = 'Ganador retirado de la pantalla.';
+  });
+}
+
 function renderMasterBoard() {
   const board = document.getElementById('masterBoard');
   if (board) board.innerHTML = boardRowsHTML('board-cell');
@@ -431,7 +450,7 @@ function renderPrintableCard(type, serie, folioNum) {
     for (let c = 0; c < 5; c++) {
       const val = matrix[r][c];
       cells += val === 'FREE'
-        ? `<div class="ticket-cell free">LIBRE</div>`
+        ? `<div class="ticket-cell free">BOLA DE ORO</div>`
         : `<div class="ticket-cell">${val}</div>`;
     }
   }
@@ -447,14 +466,30 @@ function renderPrintableCard(type, serie, folioNum) {
     </div>`;
 }
 
-function openPrintSheet(type) {
-  const serie = (document.getElementById('bankSerie').value || 'A').trim().toUpperCase();
-  const from = parseInt(document.getElementById('printFrom').value, 10) || 1;
-  const to = parseInt(document.getElementById('printTo').value, 10) || from;
+const BANK_CHUNK = 400;
+function renderBankStatus() {
+  const list = document.getElementById('bankStatusList');
+  if (!list) return;
+  const serie = (state.config.bankSerie || '').toUpperCase();
+  const size = state.config.bankSize;
+  const folioTxt = (n) => `${serie}${String(n).padStart(3, '0')}`;
+  list.innerHTML = Object.keys(CARD_TYPES).map(t => {
+    let btns = '';
+    for (let from = 1; from <= size; from += BANK_CHUNK) {
+      const to = Math.min(size, from + BANK_CHUNK - 1);
+      btns += `<button type="button" class="btn btn-gold" data-print-type="${t}" data-from="${from}" data-to="${to}">Descargar PDF ${from}&ndash;${to}</button>`;
+    }
+    return `<div class="bank-row"><span class="bank-dot dot-${t}"></span><div class="bank-row-info"><strong>${CARD_TYPES[t].label}</strong><span>${size} folios listos: ${folioTxt(1)} a ${folioTxt(size)}</span></div><div class="bank-row-btns">${btns}</div></div>`;
+  }).join('');
+}
+function openPrintSheet(type, from, to) {
+  const serie = (state.config.bankSerie || '').toUpperCase();
+  from = parseInt(from, 10) || 1;
+  to = parseInt(to, 10) || state.config.bankSize;
   const msg = document.getElementById('bankMsg');
   if (to < from || from < 1) { msg.textContent = 'Revisa el rango a imprimir.'; return; }
-  if (to > state.config.bankSize) { msg.textContent = `El banco solo tiene ${state.config.bankSize} folios por color. Amplíalo en Porcentajes y Corte si necesitas más.`; return; }
-  if (to - from + 1 > 400) { msg.textContent = 'Imprime en tandas de máximo 400 cartones para no saturar el navegador.'; return; }
+  if (to > state.config.bankSize) { msg.textContent = `El banco solo tiene ${state.config.bankSize} folios por color. Crea más con el botón de crear folios.`; return; }
+  if (to - from + 1 > BANK_CHUNK) { msg.textContent = 'Imprime en tandas de máximo 400 cartones para no saturar el navegador.'; return; }
 
   let cards = '';
   for (let f = from; f <= to; f++) cards += renderPrintableCard(type, serie, f);
@@ -830,7 +865,7 @@ function buildTicketHTML(folioLabel, typeKey, matrix, manualMarks = []) {
     for (let c = 0; c < 5; c++) {
       const val = matrix[r][c];
       if (val === 'FREE') {
-        cellsHTML += `<div class="ticket-cell free marked">LIBRE<span class="folio-tag">${folioLabel}</span></div>`;
+        cellsHTML += `<div class="ticket-cell free marked">BOLA DE ORO<span class="folio-tag">${folioLabel}</span></div>`;
       } else {
         const isMarked = autoDaub ? drawnSet.has(val) : manualSet.has(val);
         cellsHTML += `<div class="ticket-cell ${isMarked ? 'marked' : ''}" data-folio="${folioLabel}" data-num="${val}">${val}</div>`;
@@ -1015,6 +1050,23 @@ function validateFolio() {
     cachitoAmount: cachitoWonAmount
   };
   btnConfirm.classList.remove('hidden');
+  // El boleto ganador aparece EN LA PANTALLA del publico (y se canta si no hay pantalla)
+  state.lastWinner = {
+    key: `${displayFolio}|${claimType}|${state.corridaNumber}`,
+    label: displayFolio,
+    type: foundType,
+    prize: claimType,
+    total: totalPayout,
+    wonCachito,
+    matrix
+  };
+  saveState();
+  sendPantallaEvent({ type: 'winner' });
+  const bwShow = document.getElementById('btnHideWinner');
+  if (bwShow) bwShow.classList.remove('hidden');
+  if (!isPantallaConnected()) {
+    speakText(`¡Cartón ganador! Folio ${displayFolio}. Premio de ${claimType === 'LLENO' ? 'cartón lleno' : 'línea'} por ${formatMoney(totalPayout)}.`);
+  }
 }
 
 function confirmWinner() {
@@ -1038,6 +1090,7 @@ function confirmWinner() {
 
 function nextCorrida() {
   if (autoDraw.mode !== 'off') stopAuto('Sorteo automático detenido: la corrida terminó.');
+  state.lastWinner = null;
   const fin = computeCorridaFinance();
   state.session.ventasTotales += fin.totalIncome;
   state.session.cartonesTotales += fin.totalCards;
@@ -1238,6 +1291,17 @@ function renderPantalla() {
     .map(b => `<span class="mini-ball ballchip-${getLetterForNumber(b)}">${getLetterForNumber(b)}-${b}</span>`).join('');
   const pBoard = document.getElementById('pBoard');
   if (pBoard) pBoard.innerHTML = boardRowsHTML('board-cell p-board-cell');
+  const pw = document.getElementById('pWinner');
+  if (pw) {
+    const w = state.lastWinner;
+    if (w) {
+      pw.classList.remove('hidden');
+      pw.innerHTML = `<div class="p-winner-banner">&#127942; ¡CARTÓN GANADOR! FOLIO ${w.label} &mdash; ${w.prize === 'LLENO' ? 'CARTÓN LLENO' : 'LÍNEA'} &middot; ${formatMoney(w.total)}${w.wonCachito ? ' &middot; ¡INCLUYE EL CACHITO!' : ''}</div><div class="p-winner-card">${buildTicketHTML(w.label, w.type, w.matrix)}</div>`;
+    } else {
+      pw.classList.add('hidden');
+      pw.innerHTML = '';
+    }
+  }
   if (!tombola.animating) {
     document.getElementById('pTombolaStatus').textContent = state.drawnBalls.length
       ? `Última bola cantada: ${getLetterForNumber(last)}-${last}. Esperando la siguiente…`
@@ -1247,6 +1311,7 @@ function renderPantalla() {
 
 let lastPantallaEventT = 0;
 let pLastBall = -1;
+let pLastWinnerKey = null;
 function pantallaSyncFromState() {
   loadState();
   const last = state.drawnBalls[state.drawnBalls.length - 1];
@@ -1256,6 +1321,12 @@ function pantallaSyncFromState() {
   } else {
     renderPantalla();
   }
+  const w = state.lastWinner;
+  const wk = w ? w.key : null;
+  if (wk && wk !== pLastWinnerKey) {
+    speakText(`¡Cartón ganador! Folio ${w.label}. Premio de ${w.prize === 'LLENO' ? 'cartón lleno' : 'línea'} por ${formatMoney(w.total)}.`);
+  }
+  pLastWinnerKey = wk;
 }
 function pantallaPlayBall(n) {
   const label = `${getLetterForNumber(n)}-${n}`;
@@ -1418,15 +1489,37 @@ if (autoIntervalEl) {
   });
 }
 
-document.querySelectorAll('[data-print-type]').forEach(btn => {
-  btn.addEventListener('click', () => openPrintSheet(btn.dataset.printType));
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest ? e.target.closest('[data-print-type]') : null;
+  if (btn) openPrintSheet(btn.dataset.printType, btn.dataset.from, btn.dataset.to);
 });
+const btnBankGrowEl = document.getElementById('btnBankGrow');
+if (btnBankGrowEl) {
+  btnBankGrowEl.addEventListener('click', () => {
+    state.config.bankSize = Math.min(2000, (state.config.bankSize || 200) + 100);
+    const view = document.getElementById('bankSizeView');
+    if (view) view.value = state.config.bankSize;
+    const cfg = document.getElementById('cfgBankSize');
+    if (cfg) cfg.value = state.config.bankSize;
+    saveState();
+    renderBankStatus();
+    document.getElementById('bankMsg').textContent = `Folios creados: ahora el banco tiene ${state.config.bankSize} folios por color, listos para descargar.`;
+  });
+}
+const bankSerieEl = document.getElementById('bankSerie');
+if (bankSerieEl) {
+  bankSerieEl.addEventListener('change', () => {
+    state.config.bankSerie = bankSerieEl.value.trim().toUpperCase();
+    saveState();
+    renderBankStatus();
+  });
+}
 const btnPreviewCardEl = document.getElementById('btnPreviewCard');
 if (btnPreviewCardEl) {
   btnPreviewCardEl.addEventListener('click', () => {
     const type = document.getElementById('previewType').value;
     const folio = parseInt(document.getElementById('previewFolio').value, 10) || 1;
-    const serie = (document.getElementById('bankSerie').value || 'A').trim().toUpperCase();
+    const serie = (state.config.bankSerie || '').toUpperCase();
     document.getElementById('bankPreview').innerHTML = renderPrintableCard(type, serie, folio);
   });
 }
@@ -1512,6 +1605,7 @@ if (IS_PANTALLA) {
   document.body.classList.add('pantalla-mode');
   renderPantalla();
   pLastBall = state.drawnBalls.length ? state.drawnBalls[state.drawnBalls.length - 1] : -1;
+  pLastWinnerKey = state.lastWinner ? state.lastWinner.key : null;
   const beat = () => {
     try { localStorage.setItem('bolaDeOroHola', String(Date.now())); } catch (e) { /* sin almacenamiento */ }
     if (pantallaChannel) { try { pantallaChannel.postMessage({ type: 'hola', t: Date.now() }); } catch (e) { /* canal cerrado */ } }
