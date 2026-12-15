@@ -437,9 +437,16 @@
         <div class="card">
           <h2>Banco de Cartones Foliados</h2>
           <p class="muted">Cada cartón del banco existe una sola vez: su folio, su color y su matriz de números salen de la clave del banco. Lo que imprimas aquí es exactamente lo que el Validador de Cabina va a reconocer, corrida tras corrida.</p>
-          <p class="muted">El banco <strong>ya existe</strong>: los folios están creados y listos aquí mismo. Descarga el PDF del color que necesites y mándalo a imprimir (elige <strong>Guardar como PDF</strong> en el diálogo, o directo a la impresora; salen 4 cartones por hoja carta). Si te faltan, un solo botón crea más.</p>
+          <p class="muted">El banco <strong>ya existe</strong>: 2000 folios por color, listos. Cada color produce <strong>paquetes en orden</strong>: creas el paquete siguiente (imágenes PNG fijas dentro de un ZIP), queda <strong>guardado en la producción</strong> y el área de descarga se limpia sola — el botón siempre ofrece el folio que sigue, sin repetir ninguno. Si pierdes un ZIP, re-descárgalo desde la producción guardada.</p>
+          <div class="form-row" style="margin-top:0.6rem">
+            <label>Tamaño del paquete (cartones por ZIP)</label>
+            <select id="bankPackSize">
+              <option value="100">100 cartones</option>
+              <option value="200">200 cartones</option>
+              <option value="400">400 cartones</option>
+            </select>
+          </div>
           <div id="bankStatusList" class="bank-status-list"></div>
-          <button type="button" class="btn btn-gold full-width" id="btnBankGrow" style="margin-top:0.7rem">Crear 100 folios más por color</button>
           <div class="form-grid-2" style="margin-top:0.9rem">
             <div class="form-row">
               <label>Serie del banco (opcional)</label>

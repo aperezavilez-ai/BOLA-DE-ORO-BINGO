@@ -29,6 +29,7 @@ const state = {
     juegosParaSubir: 2,
     juegosSinCaer: 0,
     bankSize: 2000,
+    bankPackSize: 400,
     bankSerie: '',
     bankSalt: 'BOLA-DE-ORO-2026'
   },
@@ -47,6 +48,9 @@ const state = {
   voiceRate: 1,
   lastWinner: null,
   paidClaims: [],
+  bankPrinted: { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 },
+  bankPackages: [],
+  bankSerieTracked: '',
   corridaPremiosPagados: 0,
   cachitoWonThisCorrida: false,
   operationMode: 'hybrid'
@@ -177,6 +181,9 @@ function loadState() {
       state.drawnBalls = Array.isArray(saved.drawnBalls) ? saved.drawnBalls : [];
       state.paidClaims = Array.isArray(saved.paidClaims) ? saved.paidClaims : [];
       state.lastWinner = saved.lastWinner || null;
+      state.bankPrinted = (saved.bankPrinted && typeof saved.bankPrinted === 'object') ? saved.bankPrinted : { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 };
+      state.bankPackages = Array.isArray(saved.bankPackages) ? saved.bankPackages : [];
+      state.bankSerieTracked = saved.bankSerieTracked || '';
       state.autoPauseSec = saved.autoPauseSec || 5;
       state.speedFactor = saved.speedFactor || 1;
       state.voiceOn = saved.voiceOn !== false;
@@ -554,7 +561,7 @@ function buildZipStored(files) {
   return new Blob([...parts, ...central, end], { type: 'application/zip' });
 }
 let generatingImages = false;
-async function downloadCardImages(type, from, to) {
+async function downloadCardImages(type, from, to, advance) {
   if (generatingImages) return;
   generatingImages = true;
   const msg = document.getElementById('bankMsg');
@@ -578,6 +585,14 @@ async function downloadCardImages(type, from, to) {
     a.download = `cartones-${slug}-${String(from).padStart(4, '0')}-${String(to).padStart(4, '0')}.zip`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    if (advance) {
+      if ((state.bankSerieTracked || '') !== serie) { state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 }; state.bankPackages = []; state.bankSerieTracked = serie; }
+      if (!state.bankPrinted) state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 };
+      state.bankPrinted[type] = Math.max(state.bankPrinted[type] || 0, to);
+      if (!Array.isArray(state.bankPackages)) state.bankPackages = [];
+      state.bankPackages.push({ type, from, to, ts: Date.now(), serie });
+      saveState(); renderBankStatus();
+    }
     msg.textContent = `Listo: ZIP con ${files.length} cartones en PNG fijo (${CARD_TYPES[type].label}, folios ${String(from).padStart(4, '0')} al ${String(to).padStart(4, '0')}). Cada carton es una imagen: el diseno ya no se mueve al imprimir ni al mandar a imprenta.`;
   } catch (err) {
     msg.textContent = 'No se pudieron generar las imagenes en este navegador. Prueba en Chrome actualizado.';
@@ -586,20 +601,51 @@ async function downloadCardImages(type, from, to) {
 }
 
 const BANK_CHUNK = 400;
+function bankSerieNow() { return (state.config.bankSerie || '').toUpperCase(); }
+function bankPrintedFor(t) {
+  if ((state.bankSerieTracked || '') !== bankSerieNow()) return 0;
+  return (state.bankPrinted && state.bankPrinted[t]) || 0;
+}
+function resetBankProduction(t) {
+  const serie = bankSerieNow();
+  if (!confirm(`Reiniciar la produccion de ${CARD_TYPES[t].label}? El siguiente paquete volvera al folio 0001 de esta serie. Los ZIP ya descargados no se borran de tu computadora.`)) return;
+  if ((state.bankSerieTracked || '') !== serie) { state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 }; state.bankPackages = []; state.bankSerieTracked = serie; }
+  if (!state.bankPrinted) state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 };
+  state.bankPrinted[t] = 0;
+  state.bankPackages = (state.bankPackages || []).filter(p => !(p.type === t && (p.serie || '') === serie));
+  saveState(); renderBankStatus();
+  document.getElementById('bankMsg').textContent = `Produccion de ${CARD_TYPES[t].label} reiniciada: el siguiente paquete empieza en el folio 0001.`;
+}
 function renderBankStatus() {
   const list = document.getElementById('bankStatusList');
   if (!list) return;
-  const serie = (state.config.bankSerie || '').toUpperCase();
+  const serie = bankSerieNow();
   const size = state.config.bankSize;
+  const pack = state.config.bankPackSize || 400;
   const folioTxt = (n) => `${serie}${String(n).padStart(4, '0')}`;
-  list.innerHTML = Object.keys(CARD_TYPES).map(t => {
-    let btns = '';
-    for (let from = 1; from <= size; from += BANK_CHUNK) {
-      const to = Math.min(size, from + BANK_CHUNK - 1);
-      btns += `<button type="button" class="btn btn-gold" data-print-type="${t}" data-from="${from}" data-to="${to}">Descargar ZIP PNG ${folioTxt(from)}&ndash;${folioTxt(to)}</button>`;
+  const packSel = document.getElementById('bankPackSize');
+  if (packSel && packSel.value !== String(pack)) packSel.value = String(pack);
+  let html = Object.keys(CARD_TYPES).map(t => {
+    const printed = bankPrintedFor(t);
+    let action;
+    if (printed >= size) {
+      action = `<span class="muted">Banco completo: los ${size} folios ya tienen su paquete.</span>`;
+    } else {
+      const from = printed + 1, to = Math.min(size, printed + pack);
+      action = `<button type="button" class="btn btn-gold" data-next-type="${t}">Crear paquete siguiente: ${folioTxt(from)}&ndash;${folioTxt(to)}</button>`;
     }
-    return `<div class="bank-row"><span class="bank-dot dot-${t}"></span><div class="bank-row-info"><strong>${CARD_TYPES[t].label}</strong><span>${size} folios listos: ${folioTxt(1)} a ${folioTxt(size)}</span></div><div class="bank-row-btns">${btns}</div></div>`;
+    const prog = printed > 0 ? `Creados hasta el ${folioTxt(printed)} de ${folioTxt(size)}` : `Sin paquetes creados: ${folioTxt(size)} folios listos`;
+    return `<div class="bank-row"><span class="bank-dot dot-${t}"></span><div class="bank-row-info"><strong>${CARD_TYPES[t].label}</strong><span>${prog}</span></div><div class="bank-row-btns">${action}<button type="button" class="btn btn-outline" data-reset-type="${t}">Reiniciar</button></div></div>`;
   }).join('');
+  const pkgs = (Array.isArray(state.bankPackages) ? state.bankPackages : []).filter(p => (p.serie || '') === serie).slice().reverse();
+  if (pkgs.length) {
+    html += `<h3 style="margin:1rem 0 0.5rem">Producci&oacute;n guardada</h3>` + pkgs.map(p => {
+      const d = new Date(p.ts);
+      const fecha = d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
+      return `<div class="bank-row"><div class="bank-row-info"><strong>${CARD_TYPES[p.type].label}</strong><span>Paquete ${folioTxt(p.from)}&ndash;${folioTxt(p.to)} &middot; ${fecha}</span></div><div class="bank-row-btns"><button type="button" class="btn btn-outline" data-redl-type="${p.type}" data-from="${p.from}" data-to="${p.to}">Re-descargar ZIP</button></div></div>`;
+    }).join('');
+  }
+  list.innerHTML = html;
 }
 function openPrintSheet(type, from, to) {
   const serie = (state.config.bankSerie || '').toUpperCase();
@@ -1652,9 +1698,28 @@ if (autoIntervalEl) {
 }
 
 document.addEventListener('click', (e) => {
-  const btn = e.target.closest ? e.target.closest('[data-print-type]') : null;
-  if (btn) downloadCardImages(btn.dataset.printType, parseInt(btn.dataset.from, 10), parseInt(btn.dataset.to, 10));
+  if (!e.target.closest) return;
+  const nb = e.target.closest('[data-next-type]');
+  if (nb) {
+    const t = nb.dataset.nextType;
+    const printed = bankPrintedFor(t);
+    const from = printed + 1, to = Math.min(state.config.bankSize, printed + (state.config.bankPackSize || 400));
+    if (from <= to) downloadCardImages(t, from, to, true);
+    return;
+  }
+  const rb = e.target.closest('[data-redl-type]');
+  if (rb) { downloadCardImages(rb.dataset.redlType, parseInt(rb.dataset.from, 10), parseInt(rb.dataset.to, 10), false); return; }
+  const xb = e.target.closest('[data-reset-type]');
+  if (xb) { resetBankProduction(xb.dataset.resetType); return; }
 });
+const bankPackSizeEl = document.getElementById('bankPackSize');
+if (bankPackSizeEl) {
+  bankPackSizeEl.value = String(state.config.bankPackSize || 400);
+  bankPackSizeEl.addEventListener('change', () => {
+    state.config.bankPackSize = parseInt(bankPackSizeEl.value, 10) || 400;
+    saveState(); renderBankStatus();
+  });
+}
 const btnBankGrowEl = document.getElementById('btnBankGrow');
 if (btnBankGrowEl) {
   btnBankGrowEl.addEventListener('click', () => {
