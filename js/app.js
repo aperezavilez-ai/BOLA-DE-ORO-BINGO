@@ -467,6 +467,123 @@ function renderPrintableCard(type, serie, folioNum) {
     </div>`;
 }
 
+
+/* ============ Cartones como IMAGEN PNG fija (orden de Luis, v2.2) ============
+   El HTML de impresion se movia segun el navegador; la imagen no: cada
+   carton se dibuja en un canvas con el diseno de los reales y se entrega
+   en PNG dentro de un ZIP por tanda. El diseno queda congelado. */
+const CARD_COLORS = { ROJO: '#b3352c', VERDE: '#1e7a46', NEGRO15: '#26262a', NEGRO20: '#26262a' };
+function rr(x, a, b, w, h, r) {
+  x.beginPath();
+  x.moveTo(a + r, b);
+  x.arcTo(a + w, b, a + w, b + h, r);
+  x.arcTo(a + w, b + h, a, b + h, r);
+  x.arcTo(a, b + h, a, b, r);
+  x.arcTo(a, b, a + w, b, r);
+  x.closePath();
+}
+function drawCardPNG(type, serie, folioNum) {
+  const color = CARD_COLORS[type];
+  const matrix = generateBankMatrix(type, serie, folioNum);
+  const folioLabel = `${(serie || '').toUpperCase()}${String(folioNum).padStart(4, '0')}`;
+  const code = cardVerifyCode(type, serie, folioNum);
+  const W = 1000, H = 1240;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const x = cv.getContext('2d');
+  x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+  x.fillStyle = color; rr(x, 0, 0, W, H, 30); x.fill();
+  const pad = 38, gap = 6, gridW = W - pad * 2, cell = (gridW - gap * 4) / 5, headH = 172;
+  x.fillStyle = '#ffffff'; x.font = '900 120px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  'BINGO'.split('').forEach((L, i) => x.fillText(L, pad + (cell + gap) * i + cell / 2, headH / 2 + 14));
+  const gy = headH + 8;
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+    x.fillStyle = '#ffffff';
+    x.fillRect(pad + (cell + gap) * c, gy + (cell + gap) * r, cell, cell);
+  }
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
+    const val = matrix[r][c];
+    const cx = pad + (cell + gap) * c + cell / 2, cy = gy + (cell + gap) * r + cell / 2;
+    if (val === 'FREE') {
+      x.fillStyle = '#96771f'; x.font = '800 31px Arial, sans-serif';
+      x.fillText('BOLA DE ORO', cx, cy - 22);
+      x.fillStyle = color; x.font = '800 47px Arial, sans-serif';
+      x.fillText(folioLabel, cx, cy + 28);
+    } else {
+      x.fillStyle = color; x.font = '800 94px Arial, sans-serif';
+      x.fillText(String(val), cx, cy + 5);
+    }
+  }
+  const fy = gy + (cell + gap) * 5 + 40;
+  x.fillStyle = '#ffffff'; x.font = '700 33px Arial, sans-serif';
+  x.textAlign = 'left'; x.fillText('BOLA DE ORO BINGO', pad, fy);
+  x.textAlign = 'center'; x.font = '800 37px Arial, sans-serif';
+  x.fillText(`FOLIO ${folioLabel}`, W / 2, fy);
+  x.textAlign = 'right'; x.font = '700 33px Arial, sans-serif';
+  x.fillText(`Cod. ${code}`, W - pad, fy);
+  return cv;
+}
+const CRC_TABLE = (() => {
+  const t = [];
+  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
+  return t;
+})();
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+function buildZipStored(files) {
+  const enc = new TextEncoder();
+  const parts = [], central = [];
+  let offset = 0;
+  const u16 = (v) => [v & 255, (v >> 8) & 255];
+  const u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255];
+  for (const f of files) {
+    const name = enc.encode(f.name);
+    const crc = crc32(f.bytes), size = f.bytes.length;
+    const local = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0), ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0)]);
+    parts.push(local, name, f.bytes);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0), ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
+    offset += local.length + name.length + size;
+  }
+  let cdSize = 0; central.forEach(p => { cdSize += p.length; });
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(offset), ...u16(0)]);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+}
+let generatingImages = false;
+async function downloadCardImages(type, from, to) {
+  if (generatingImages) return;
+  generatingImages = true;
+  const msg = document.getElementById('bankMsg');
+  const serie = (state.config.bankSerie || '').toUpperCase();
+  const slug = type.toLowerCase();
+  const files = [];
+  try {
+    for (let f = from; f <= to; f++) {
+      const cv = drawCardPNG(type, serie, f);
+      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      if (!blob) throw new Error('sin imagen');
+      files.push({ name: `carton-${slug}-${String(f).padStart(4, '0')}.png`, bytes: new Uint8Array(await blob.arrayBuffer()) });
+      if (f % 25 === 0 || f === to) {
+        msg.textContent = `Generando imagenes fijas... ${f - from + 1} de ${to - from + 1}`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    const zip = buildZipStored(files);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(zip);
+    a.download = `cartones-${slug}-${String(from).padStart(4, '0')}-${String(to).padStart(4, '0')}.zip`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    msg.textContent = `Listo: ZIP con ${files.length} cartones en PNG fijo (${CARD_TYPES[type].label}, folios ${String(from).padStart(4, '0')} al ${String(to).padStart(4, '0')}). Cada carton es una imagen: el diseno ya no se mueve al imprimir ni al mandar a imprenta.`;
+  } catch (err) {
+    msg.textContent = 'No se pudieron generar las imagenes en este navegador. Prueba en Chrome actualizado.';
+  }
+  generatingImages = false;
+}
+
 const BANK_CHUNK = 400;
 function renderBankStatus() {
   const list = document.getElementById('bankStatusList');
@@ -478,7 +595,7 @@ function renderBankStatus() {
     let btns = '';
     for (let from = 1; from <= size; from += BANK_CHUNK) {
       const to = Math.min(size, from + BANK_CHUNK - 1);
-      btns += `<button type="button" class="btn btn-gold" data-print-type="${t}" data-from="${from}" data-to="${to}">Descargar PDF ${folioTxt(from)}&ndash;${folioTxt(to)}</button>`;
+      btns += `<button type="button" class="btn btn-gold" data-print-type="${t}" data-from="${from}" data-to="${to}">Descargar ZIP PNG ${folioTxt(from)}&ndash;${folioTxt(to)}</button>`;
     }
     return `<div class="bank-row"><span class="bank-dot dot-${t}"></span><div class="bank-row-info"><strong>${CARD_TYPES[t].label}</strong><span>${size} folios listos: ${folioTxt(1)} a ${folioTxt(size)}</span></div><div class="bank-row-btns">${btns}</div></div>`;
   }).join('');
@@ -1535,7 +1652,7 @@ if (autoIntervalEl) {
 
 document.addEventListener('click', (e) => {
   const btn = e.target.closest ? e.target.closest('[data-print-type]') : null;
-  if (btn) openPrintSheet(btn.dataset.printType, btn.dataset.from, btn.dataset.to);
+  if (btn) downloadCardImages(btn.dataset.printType, parseInt(btn.dataset.from, 10), parseInt(btn.dataset.to, 10));
 });
 const btnBankGrowEl = document.getElementById('btnBankGrow');
 if (btnBankGrowEl) {
