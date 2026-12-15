@@ -728,7 +728,9 @@ function tombolaStep() {
 
 const pantallaChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('bolaDeOroPantalla') : null;
 let pantallaSeenAt = 0;
+let pantallaAudioReady = false;
 function isPantallaConnected() { return Date.now() - pantallaSeenAt < 7000; }
+function panelShouldSpeak() { return !(isPantallaConnected() && pantallaAudioReady); }
 function sendPantallaEvent(obj) {
   const payload = { ...obj, t: Date.now() };
   if (pantallaChannel) pantallaChannel.postMessage(payload);
@@ -783,7 +785,7 @@ function commitDraw(picked) {
 
   updateUI();
   sendPantallaEvent({ type: 'draw-commit', label });
-  if (!isPantallaConnected()) speakBall(picked);
+  if (panelShouldSpeak()) speakBall(picked);
 }
 
 function drawNextBall(onDone) {
@@ -1064,7 +1066,7 @@ function validateFolio() {
   sendPantallaEvent({ type: 'winner' });
   const bwShow = document.getElementById('btnHideWinner');
   if (bwShow) bwShow.classList.remove('hidden');
-  if (!isPantallaConnected()) {
+  if (panelShouldSpeak()) {
     speakText(`¡Cartón ganador! Folio ${displayFolio}. Premio de ${claimType === 'LLENO' ? 'cartón lleno' : 'línea'} por ${formatMoney(totalPayout)}.`);
   }
 }
@@ -1231,7 +1233,7 @@ function afterAutoBall() {
   const virtualLleno = state.virtualCards.some(c => checkWinningPattern(c.matrix, state.drawnBalls, 'LLENO'));
   if (virtualLleno) {
     stopAuto('Sorteo automático DETENIDO: un cartón virtual cantó CARTÓN LLENO. Valídalo en el Validador de Cartón Ganador.');
-    if (!isPantallaConnected()) speakText('¡Bingo! Se cantó cartón lleno. El sorteo se pausa para validar el folio.');
+    if (panelShouldSpeak()) speakText('¡Bingo! Se cantó cartón lleno. El sorteo se pausa para validar el folio.');
     document.getElementById('tombolaStatus').textContent = 'Sorteo detenido: hay un posible BINGO por validar.';
     return;
   }
@@ -1274,7 +1276,11 @@ function startAuto() {
   autoUI();
   setAutoStatus('Sorteo automático en curso: girando la tómbola…'
     + (fin.totalCards === 0 ? ' (Sin cartones registrados: el sorteo corre igual, pero sin aviso de cartón lleno virtual.)' : '')
-    + (isPantallaConnected() ? ' Pantalla conectada: el recorrido y el canto se ven y se escuchan en la TV.' : ''));
+    + (isPantallaConnected()
+      ? (pantallaAudioReady
+        ? ' Pantalla conectada: el recorrido y el canto se ven y se escuchan en la TV.'
+        : ' Pantalla conectada, pero su sonido aún no se activa: el canto sale del PANEL. En la ventana de la TV pulsa «Activar sonido de esta pantalla».')
+      : ''));
   sendPantallaEvent({ type: 'auto-start' });
   drawNextBall(afterAutoBall);
 }
@@ -1314,6 +1320,7 @@ function renderPantalla() {
 let lastPantallaEventT = 0;
 let pLastBall = -1;
 let pLastWinnerKey = null;
+let pAudioUnlocked = false;
 function pantallaSyncFromState() {
   loadState();
   const last = state.drawnBalls[state.drawnBalls.length - 1];
@@ -1550,6 +1557,23 @@ if (btnPantallaEl) {
     }
   });
 }
+const btnSoundOnEl = document.getElementById('btnSoundOn');
+if (btnSoundOnEl && IS_PANTALLA) {
+  const unlockAudio = () => {
+    if (pAudioUnlocked) return;
+    pAudioUnlocked = true;
+    btnSoundOnEl.classList.add('hidden');
+    if ('speechSynthesis' in window) {
+      try { window.speechSynthesis.cancel(); } catch (e) { /* sin voz */ }
+      speakText('Sonido activado. Bola de Oro Bingo.');
+    }
+    try { localStorage.setItem('bolaDeOroHola', JSON.stringify({ t: Date.now(), audio: true })); } catch (e) { /* sin almacenamiento */ }
+    if (pantallaChannel) { try { pantallaChannel.postMessage({ type: 'hola', t: Date.now(), audio: true }); } catch (e) { /* canal cerrado */ } }
+  };
+  btnSoundOnEl.addEventListener('click', unlockAudio);
+  document.addEventListener('pointerdown', unlockAudio, { once: true });
+}
+
 const btnFullscreenEl = document.getElementById('btnFullscreen');
 if (btnFullscreenEl) {
   btnFullscreenEl.addEventListener('click', () => {
@@ -1623,8 +1647,8 @@ if (IS_PANTALLA) {
   pLastBall = state.drawnBalls.length ? state.drawnBalls[state.drawnBalls.length - 1] : -1;
   pLastWinnerKey = state.lastWinner ? state.lastWinner.key : null;
   const beat = () => {
-    try { localStorage.setItem('bolaDeOroHola', String(Date.now())); } catch (e) { /* sin almacenamiento */ }
-    if (pantallaChannel) { try { pantallaChannel.postMessage({ type: 'hola', t: Date.now() }); } catch (e) { /* canal cerrado */ } }
+    try { localStorage.setItem('bolaDeOroHola', JSON.stringify({ t: Date.now(), audio: pAudioUnlocked })); } catch (e) { /* sin almacenamiento */ }
+    if (pantallaChannel) { try { pantallaChannel.postMessage({ type: 'hola', t: Date.now(), audio: pAudioUnlocked }); } catch (e) { /* canal cerrado */ } }
   };
   beat();
   setInterval(beat, 2500);
@@ -1638,9 +1662,17 @@ if (IS_PANTALLA) {
   });
 }
 if (!IS_PANTALLA) {
-  if (pantallaChannel) pantallaChannel.onmessage = (e) => { if (e.data && e.data.type === 'hola') pantallaSeenAt = Date.now(); };
+  if (pantallaChannel) pantallaChannel.onmessage = (e) => {
+    if (e.data && e.data.type === 'hola') {
+      pantallaSeenAt = Date.now();
+      if (typeof e.data.audio === 'boolean') pantallaAudioReady = e.data.audio;
+    }
+  };
   window.addEventListener('storage', (e) => {
-    if (e.key === 'bolaDeOroHola' && e.newValue) pantallaSeenAt = Date.now();
+    if (e.key === 'bolaDeOroHola' && e.newValue) {
+      pantallaSeenAt = Date.now();
+      try { const hola = JSON.parse(e.newValue); if (typeof hola.audio === 'boolean') pantallaAudioReady = hola.audio; } catch (err) { /* latido simple */ }
+    }
   });
 }
 applyOperationMode();
