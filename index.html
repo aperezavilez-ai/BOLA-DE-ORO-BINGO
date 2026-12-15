@@ -167,6 +167,33 @@
           </div>
         </div>
       </div>
+        <div class="card" style="margin-top:1.25rem">
+          <h2>Verificador de Cartón Ganador</h2>
+          <p class="muted">Ingresa el folio del cartón cantado: si es ganador, <strong>sale en grande en la pantalla del público al momento</strong>, con su premio, y aquí mismo confirmas el pago sin salir de la venta.</p>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label>Folio del Cartón</label>
+              <div class="inline-form">
+                <input type="text" id="tValidateFolioInput" placeholder="Ej. 0234 o V-1" />
+                <button type="button" class="btn btn-gold" id="tBtnValidateFolio">Verificar</button>
+              </div>
+            </div>
+            <div class="form-row">
+              <label>Tipo de Premio Reclamado</label>
+              <select id="tClaimType">
+                <option value="LLENO">Cartón Lleno (Aplica Cachito si Bola &le; Tope)</option>
+                <option value="LINEA">Línea (Horizontal / Vertical / Diagonal)</option>
+              </select>
+            </div>
+          </div>
+          <div id="tValidationResult" class="validation-box">
+            Ingresa un folio y presiona <strong>Verificar</strong>.
+          </div>
+          <div id="tValidatedCardPreview" class="card-preview-container"></div>
+          <button type="button" class="btn btn-emerald full-width hidden" id="tBtnConfirmWinner">
+            Confirmar Ganador y Registrar Pago
+          </button>
+        </div>
     </section>
 
     <!-- TAB 2: CABINA Y SORTEO -->

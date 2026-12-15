@@ -362,7 +362,7 @@ function registerPhysicalRange() {
 
   document.getElementById('folioStart').value = end + 1;
   document.getElementById('folioEnd').value = end + 20;
-  msg.textContent = `Lote registrado: ${serie}${String(start).padStart(3, '0')} al ${serie}${String(end).padStart(3, '0')} (${formatMoney(amount)}).`;
+  msg.textContent = `Lote registrado: ${serie}${String(start).padStart(4, '0')} al ${serie}${String(end).padStart(4, '0')} (${formatMoney(amount)}).`;
   updateRangePreview();
   updateUI();
 }
@@ -377,7 +377,7 @@ function renderLotsTable() {
     <tr>
       <td>${escHtml(lot.vendor)}</td>
       <td>${CARD_TYPES[lot.type].label}</td>
-      <td>${escHtml(lot.serie)}${String(lot.start).padStart(3, '0')} - ${escHtml(lot.serie)}${String(lot.end).padStart(3, '0')}</td>
+      <td>${escHtml(lot.serie)}${String(lot.start).padStart(4, '0')} - ${escHtml(lot.serie)}${String(lot.end).padStart(4, '0')}</td>
       <td>${lot.cards}</td>
       <td>${formatMoney(lot.amount)}</td>
       <td>${state.salesLocked ? '' : `<button type="button" class="btn btn-outline" onclick="removeLot(${lot.id})">X</button>`}</td>
@@ -1128,12 +1128,15 @@ window.claimVirtualBingo = function(folio, claimType) {
   validateFolio();
 };
 
-function validateFolio() {
-  const raw = document.getElementById('validateFolioInput').value.trim().toUpperCase();
-  const claimType = document.getElementById('claimType').value;
-  const box = document.getElementById('validationResult');
-  const preview = document.getElementById('validatedCardPreview');
-  const btnConfirm = document.getElementById('btnConfirmWinner');
+function validateFolio(src) {
+  const T = src === 'taquilla';
+  const raw = document.getElementById(T ? 'tValidateFolioInput' : 'validateFolioInput').value.trim().toUpperCase();
+  const claimType = document.getElementById(T ? 'tClaimType' : 'claimType').value;
+  const box = document.getElementById(T ? 'tValidationResult' : 'validationResult');
+  const preview = document.getElementById(T ? 'tValidatedCardPreview' : 'validatedCardPreview');
+  const btnConfirm = document.getElementById(T ? 'tBtnConfirmWinner' : 'btnConfirmWinner');
+  const otherBtn = document.getElementById(T ? 'btnConfirmWinner' : 'tBtnConfirmWinner');
+  if (otherBtn) otherBtn.classList.add('hidden');
 
   btnConfirm.classList.add('hidden');
   state.pendingWinner = null;
@@ -1177,7 +1180,7 @@ function validateFolio() {
       return;
     }
     foundType = lot.type;
-    displayFolio = `${serie}${String(num).padStart(3, '0')}`;
+    displayFolio = `${serie}${String(num).padStart(4, '0')}`;
     matrix = generateBankMatrix(lot.type, serie, num);
     expectedCode = cardVerifyCode(lot.type, serie, num);
   }
@@ -1255,6 +1258,8 @@ function confirmWinner() {
   }
   alert(`Premio registrado para el folio ${w.folio} por ${formatMoney(w.totalPayout)}.`);
   document.getElementById('btnConfirmWinner').classList.add('hidden');
+  const tBtnC = document.getElementById('tBtnConfirmWinner');
+  if (tBtnC) tBtnC.classList.add('hidden');
   state.pendingWinner = null;
   updateUI();
 }
@@ -1603,7 +1608,14 @@ document.getElementById('btnDrawBall').addEventListener('click', drawNextBall);
 document.getElementById('btnNextCorrida').addEventListener('click', nextCorrida);
 document.getElementById('btnBuyVirtual').addEventListener('click', buyVirtualCard);
 document.getElementById('autoDaubToggle').addEventListener('change', renderVirtualCards);
-document.getElementById('btnValidateFolio').addEventListener('click', validateFolio);
+document.getElementById('btnValidateFolio').addEventListener('click', () => validateFolio('cabina'));
+const tBtnValidate = document.getElementById('tBtnValidateFolio');
+if (tBtnValidate) tBtnValidate.addEventListener('click', () => validateFolio('taquilla'));
+const tBtnConfirm = document.getElementById('tBtnConfirmWinner');
+if (tBtnConfirm) tBtnConfirm.addEventListener('click', confirmWinner);
+document.getElementById('validateFolioInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') validateFolio('cabina'); });
+const tFolioInput = document.getElementById('tValidateFolioInput');
+if (tFolioInput) tFolioInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') validateFolio('taquilla'); });
 document.getElementById('btnConfirmWinner').addEventListener('click', confirmWinner);
 
 document.getElementById('btnSaveConfig').addEventListener('click', () => {
