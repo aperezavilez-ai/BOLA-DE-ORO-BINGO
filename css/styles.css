@@ -533,3 +533,171 @@ body.pantalla-mode .pantalla-view { display: block; }
 .p-winner-card { display: flex; justify-content: center; margin-top: 0.8rem; }
 .p-winner-card .bingo-ticket { width: 360px; box-shadow: 0 8px 22px rgba(35, 33, 28, 0.25); }
 .ticket-cell.free { font-size: 0.5rem; letter-spacing: 0.4px; line-height: 1.15; padding: 1px; }
+
+/* =====================================================================
+   TEMA CASINO PREMIUM v2.0 — capa visual completa sobre la misma logica.
+   Noche de casino: grafito azulado, fieltro esmeralda y oro metalico.
+   Los cartones de papel se quedan blancos, como los reales.
+   ===================================================================== */
+:root {
+  --bg: #070a14;
+  --panel: #11172a;
+  --panel-alt: #0c1122;
+  --border: #2a3352;
+  --border-strong: #46538a;
+  --text: #ece9df;
+  --muted: #9aa3c0;
+  --gold: #c9a227;
+  --gold-bright: #e9c766;
+  --gold-dark: #8a6d1f;
+  --gold-tint: #1b2138;
+  --emerald: #0e9f6e;
+  --shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+body {
+  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  background:
+    radial-gradient(1100px 520px at 50% -8%, rgba(233, 199, 102, 0.13), transparent 60%),
+    radial-gradient(900px 600px at 85% 110%, rgba(14, 122, 79, 0.16), transparent 55%),
+    radial-gradient(700px 500px at 8% 105%, rgba(38, 60, 140, 0.20), transparent 55%),
+    linear-gradient(180deg, #0a0e1d, #070a14 40%, #05070f);
+  background-attachment: fixed;
+  color: var(--text);
+}
+.topbar {
+  background: linear-gradient(180deg, rgba(21, 27, 48, 0.96), rgba(13, 17, 32, 0.96));
+  border-bottom: 1px solid rgba(233, 199, 102, 0.35);
+  box-shadow: 0 1px 0 rgba(233, 199, 102, 0.55), 0 12px 32px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(6px);
+}
+.gold-ball {
+  width: 52px; height: 52px; font-size: 1.45rem;
+  background: radial-gradient(circle at 32% 28%, #fff3b0, #e9c766 42%, #b8912a 78%, #7c5f16);
+  color: #3a2c05;
+  box-shadow: inset 0 -4px 8px rgba(90, 66, 8, 0.45), inset 0 3px 5px rgba(255, 255, 255, 0.65), 0 4px 16px rgba(233, 199, 102, 0.45);
+}
+.brand h1 {
+  font-family: 'Cinzel', Georgia, serif; font-weight: 800; font-size: 1.42rem; letter-spacing: 2.5px;
+  background: linear-gradient(180deg, #fdf0b8, #e9c766 55%, #a37f22);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.subtitle { color: var(--muted); letter-spacing: 0.6px; text-transform: uppercase; font-size: 0.7rem; }
+.mode-switcher select { background: #0d1327; color: var(--text); border-color: var(--border-strong); }
+.cachito-banner {
+  background: linear-gradient(160deg, #f7dc7d, #d4af37 55%, #9a7a24);
+  border: 1px solid #f3df94; border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(212, 175, 55, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.cachito-label { color: #5c470c; }
+.cachito-amount { font-family: 'Cinzel', Georgia, serif; color: #2e2304; font-size: 1.45rem; }
+.cachito-limit { color: #5c470c; font-weight: 600; }
+
+.tabs { background: rgba(10, 13, 26, 0.85); border-bottom: 1px solid rgba(233, 199, 102, 0.25); }
+.tab-btn { color: var(--muted); font-family: 'Inter', sans-serif; letter-spacing: 0.3px; }
+.tab-btn:hover { color: var(--text); background: rgba(233, 199, 102, 0.07); }
+.tab-btn.active {
+  background: linear-gradient(180deg, #f2d67c, #c9a227);
+  color: #2e2304; border-color: #f3df94;
+  box-shadow: 0 -2px 14px rgba(212, 175, 55, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.card {
+  background: linear-gradient(180deg, rgba(23, 30, 54, 0.92), rgba(13, 17, 33, 0.94));
+  border: 1px solid rgba(233, 199, 102, 0.22);
+  border-radius: 16px;
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.card h2 {
+  font-family: 'Cinzel', Georgia, serif; font-weight: 700; letter-spacing: 1.2px; color: #f0d98c;
+  border-bottom: 1px solid rgba(233, 199, 102, 0.4);
+}
+.card h3 { color: #e6ddba; }
+.form-row label { color: #aab4d4; }
+input, select {
+  background: #0b101f; color: var(--text);
+  border: 1px solid #333f68; border-radius: 8px;
+}
+input:focus, select:focus { border-color: var(--gold-bright); box-shadow: 0 0 0 3px rgba(233, 199, 102, 0.25); }
+input:disabled { opacity: 0.55; }
+.color-option { background: #0d1327; color: var(--text); border-color: #333f68; }
+.color-option:hover { border-color: var(--gold-bright); }
+.color-option.active { border-color: var(--gold-bright); background: #1a2138; box-shadow: inset 0 0 0 1px var(--gold-bright), 0 0 14px rgba(233, 199, 102, 0.18); }
+.color-option small { color: var(--muted); }
+.info-box { background: rgba(233, 199, 102, 0.07); border-color: rgba(233, 199, 102, 0.3); border-left-color: var(--gold-bright); color: var(--text); }
+.preview-calc { background: #0b101f; border-color: #333f68; }
+.status-msg { color: #f0d98c; }
+
+.btn { border-radius: 9px; letter-spacing: 0.4px; transition: transform 0.06s ease, box-shadow 0.15s ease, filter 0.15s ease; }
+.btn:active { transform: translateY(1px); }
+.btn-gold {
+  background: linear-gradient(180deg, #f7dc7d, #d4af37 52%, #a37f22);
+  color: #2e2304; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  box-shadow: 0 4px 14px rgba(212, 175, 55, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 -2px 4px rgba(90, 66, 8, 0.35);
+}
+.btn-gold:hover { background: linear-gradient(180deg, #ffe98f, #dec04a 52%, #b08d28); filter: brightness(1.05); }
+.btn-emerald {
+  background: linear-gradient(180deg, #14b57c, #0e7a4f);
+  box-shadow: 0 4px 14px rgba(14, 159, 110, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.btn-emerald:hover { background: linear-gradient(180deg, #17c588, #0d8a5a); }
+.btn-outline { background: rgba(233, 199, 102, 0.05); color: var(--text); border: 1px solid #46538a; }
+.btn-outline:hover { border-color: var(--gold-bright); color: #f0d98c; }
+
+.kpi { background: #0b101f; border: 1px solid rgba(233, 199, 102, 0.18); border-radius: 12px; }
+.kpi strong, .kpi .kpi-value { color: #f0d98c; font-family: 'Cinzel', Georgia, serif; }
+.cachito-live-status { background: rgba(233, 199, 102, 0.07); border: 1px solid rgba(233, 199, 102, 0.3); color: var(--text); }
+.cachito-live-status.active { background: rgba(14, 159, 110, 0.14); border-color: rgba(20, 181, 124, 0.55); color: #7fe7bd; }
+.cachito-live-status.closed { background: rgba(220, 38, 38, 0.12); border-color: rgba(248, 113, 113, 0.5); color: #fca5a5; }
+
+/* La tómbola sobre su mesa de casino */
+.tombola-stage {
+  background:
+    radial-gradient(120% 130% at 50% 0%, #14604a 0%, #0d4231 46%, #06231a 100%);
+  border: 1px solid rgba(233, 199, 102, 0.4);
+  border-radius: 20px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.09), inset 0 -30px 60px rgba(0, 0, 0, 0.45), 0 24px 50px rgba(0, 0, 0, 0.55);
+}
+.tombola-chamber-wrap { filter: drop-shadow(0 18px 24px rgba(0, 0, 0, 0.55)); }
+.tombola-stand {
+  background: linear-gradient(180deg, #3a4160, #1c2338 55%, #101527);
+  border-color: #4a5578;
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.5), inset 0 2px 3px rgba(255, 255, 255, 0.18);
+}
+.channel-label, .podium-label {
+  color: #f0d98c; font-family: 'Cinzel', Georgia, serif; letter-spacing: 2px; font-weight: 700;
+}
+.channel-status { color: #d8d2ba; }
+.ball-counter-badge {
+  background: rgba(7, 10, 20, 0.72); color: #f0d98c; border: 1px solid rgba(233, 199, 102, 0.5);
+}
+.auto-draw-bar {
+  background: linear-gradient(180deg, rgba(23, 30, 54, 0.92), rgba(13, 17, 33, 0.94));
+  border: 1px solid rgba(233, 199, 102, 0.22); border-radius: 14px;
+}
+.auto-status { color: #f0d98c; }
+.voice-toggle { color: var(--text); }
+
+/* Tablero sobre fondo oscuro */
+.board-cell { background: #0b101f; border-color: #2a3352; color: #8b94b5; }
+.board-cell.drawn { color: #ffffff; border-color: rgba(255, 255, 255, 0.35); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.board-letter { border-color: rgba(255, 255, 255, 0.25); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 8px rgba(0, 0, 0, 0.45); }
+
+/* Banco */
+.bank-row { background: #0b101f; border-color: #2a3352; }
+.bank-row-info span { color: var(--muted); }
+
+/* Pantalla de TV: espectaculo completo */
+body.pantalla-mode {
+  background:
+    radial-gradient(1200px 600px at 50% -10%, rgba(233, 199, 102, 0.16), transparent 60%),
+    radial-gradient(900px 700px at 50% 115%, rgba(14, 122, 79, 0.22), transparent 55%),
+    linear-gradient(180deg, #0a0e1d, #05070f);
+}
+.pantalla-view .card, .pantalla-head { background: transparent; }
+.pantalla-winner { background: linear-gradient(180deg, #1a2138, #101527); border-color: var(--gold-bright); }
+.p-winner-banner {
+  font-family: 'Cinzel', Georgia, serif;
+  background: linear-gradient(180deg, #fdf0b8, #e9c766 55%, #a37f22);
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.drawn-display, .recent-balls { color: var(--text); }
