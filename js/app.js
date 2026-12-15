@@ -23,6 +23,7 @@ const state = {
     pctCasa: 25,
     pctLinea: 20,
     pctLleno: 80,
+    pctJuegoInterno: 10,
     cachitoPool: 1500,
     bolaTope: 35,
     bolaReinicio: 35,
@@ -47,6 +48,7 @@ const state = {
   voiceVolume: 0.8,
   voiceRate: 1,
   lastWinner: null,
+  patternGame: null,
   paidClaims: [],
   bankPrinted: { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 },
   bankPackages: [],
@@ -142,6 +144,7 @@ function computeCorridaFinance() {
 
   const premioLinea = bolsaPremios * (state.config.pctLinea / 100);
   const premioLleno = bolsaPremios * (state.config.pctLleno / 100);
+  const premioInterno = bolsaPremios * ((state.config.pctJuegoInterno || 0) / 100);
   const pozoVivoCachito = state.config.cachitoPool + aporteCachito;
 
   return {
@@ -152,6 +155,7 @@ function computeCorridaFinance() {
     casa,
     premioLinea,
     premioLleno,
+    premioInterno,
     pozoVivoCachito
   };
 }
@@ -181,6 +185,7 @@ function loadState() {
       state.drawnBalls = Array.isArray(saved.drawnBalls) ? saved.drawnBalls : [];
       state.paidClaims = Array.isArray(saved.paidClaims) ? saved.paidClaims : [];
       state.lastWinner = saved.lastWinner || null;
+      state.patternGame = saved.patternGame || null;
       state.bankPrinted = (saved.bankPrinted && typeof saved.bankPrinted === 'object') ? saved.bankPrinted : { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 };
       state.bankPackages = Array.isArray(saved.bankPackages) ? saved.bankPackages : [];
       state.bankSerieTracked = saved.bankSerieTracked || '';
@@ -199,6 +204,8 @@ function restoreControlsFromState() {
   document.getElementById('cfgPctCachito').value = state.config.pctCachito;
   document.getElementById('cfgPctCasa').value = state.config.pctCasa;
   document.getElementById('cfgPctLinea').value = state.config.pctLinea;
+  const cfgPctInternoView = document.getElementById('cfgPctInterno');
+  if (cfgPctInternoView) cfgPctInternoView.value = state.config.pctJuegoInterno || 0;
   document.getElementById('cfgPctLleno').value = state.config.pctLleno;
   document.getElementById('cfgCachitoBase').value = state.config.cachitoPool;
   document.getElementById('cfgBolaTope').value = state.config.bolaTope;
@@ -243,6 +250,7 @@ function restoreControlsFromState() {
 }
 
 function updateUI() {
+  renderPatternUI();
   const bwEl = document.getElementById('btnHideWinner');
   if (bwEl) bwEl.classList.toggle('hidden', !state.lastWinner);
   const fin = computeCorridaFinance();
@@ -1025,6 +1033,55 @@ function drawNextBall(onDone) {
   }, spinMs);
 }
 
+/* ============ JUEGOS INTERNOS: FIGURAS ============
+   La figura se escoge o se lanza al azar; la pantalla la dibuja en un
+   carton virtual SIN numeros. Sus casillas van REGALADAS en todos los
+   cartones: completan el reclamo REGALO (lleno con figura regalada) y
+   completar la figura con bolas cantadas paga el premio interno. */
+const PATTERNS = {
+  LINEA_SUPERIOR: { name: 'Línea superior', cells: [0, 1, 2, 3, 4] },
+  ESQUINAS: { name: '4 esquinas', cells: [0, 4, 20, 24] },
+  L: { name: 'Figura L', cells: [0, 5, 10, 15, 20, 21, 22, 23, 24] },
+  O: { name: 'Figura O (marco)', cells: [0, 1, 2, 3, 4, 5, 9, 10, 14, 15, 19, 20, 21, 22, 23, 24] },
+  X: { name: 'Figura X', cells: [0, 4, 6, 8, 12, 16, 18, 20, 24] },
+  Y: { name: 'Figura Y', cells: [0, 4, 6, 8, 12, 17, 22] },
+  T: { name: 'Figura T', cells: [0, 1, 2, 3, 4, 7, 12, 17, 22] },
+  CRUZ: { name: 'Cruz (+)', cells: [2, 7, 10, 11, 12, 13, 14, 17, 22] },
+  DIAMANTE: { name: 'Diamante', cells: [2, 6, 8, 10, 14, 16, 18, 22] }
+};
+const CLAIM_NAMES = { LLENO: 'Cartón Lleno', LINEA: 'Línea', LINEA_SUPERIOR: 'Línea superior', ESQUINAS: '4 esquinas', FIGURA: 'Figura en juego', REGALO: 'Lleno con figura regalada' };
+const INTERNAL_CLAIMS = ['LINEA_SUPERIOR', 'ESQUINAS', 'FIGURA', 'REGALO'];
+function patternGridHTML(key, cls) {
+  const on = key && PATTERNS[key] ? new Set(PATTERNS[key].cells) : new Set();
+  let h = '';
+  for (let i = 0; i < 25; i++) h += `<div class="pattern-cell ${on.has(i) ? 'on' : ''}"></div>`;
+  return `<div class="pattern-grid ${cls || ''}">${h}</div>`;
+}
+function renderPatternUI() {
+  const prev = document.getElementById('patternPreview');
+  const st = document.getElementById('patternStatus');
+  const pg = state.patternGame;
+  if (prev) prev.innerHTML = patternGridHTML(pg ? pg.key : null);
+  if (st) st.textContent = pg
+    ? `Figura en juego: ${pg.name}. Sus casillas van REGALADAS en todos los cartones y completar la figura paga el premio del juego interno.`
+    : 'Sin figura lanzada en esta corrida.';
+  document.querySelectorAll('.claim-figura-option').forEach(o => {
+    o.textContent = pg ? `Figura en juego (${pg.name})` : 'Figura en juego (sin figura lanzada)';
+  });
+}
+function launchPattern(key) {
+  if (key === 'RANDOM') { const ks = Object.keys(PATTERNS); key = ks[Math.floor(Math.random() * ks.length)]; }
+  if (!PATTERNS[key]) return;
+  if (state.drawnBalls.length > 0 && !confirm(`Ya van ${state.drawnBalls.length} bolas cantadas. Lanzar la ${PATTERNS[key].name} a mitad de la corrida?`)) return;
+  state.patternGame = { key, name: PATTERNS[key].name, ts: Date.now() };
+  saveState(); renderPatternUI(); sendPantallaEvent({ type: 'pattern' });
+  if (panelShouldSpeak()) speakText(`Juego interno. ${PATTERNS[key].name}. Las casillas de la figura van regaladas en todos los cartones.`);
+}
+function clearPattern() {
+  state.patternGame = null;
+  saveState(); renderPatternUI(); sendPantallaEvent({ type: 'pattern' });
+}
+
 function buildTicketHTML(folioLabel, typeKey, matrix, manualMarks = []) {
   const autoDaub = document.getElementById('autoDaubToggle')?.checked ?? true;
   const drawnSet = new Set(state.drawnBalls);
@@ -1055,6 +1112,21 @@ function buildTicketHTML(folioLabel, typeKey, matrix, manualMarks = []) {
 function checkWinningPattern(matrix, drawnBalls, claimType) {
   const drawn = new Set(drawnBalls);
   const isHit = (r, c) => matrix[r][c] === 'FREE' || drawn.has(matrix[r][c]);
+  const hitIdx = (i) => isHit(Math.floor(i / 5), i % 5);
+
+  if (claimType === 'LINEA_SUPERIOR') return [0, 1, 2, 3, 4].every(hitIdx);
+  if (claimType === 'ESQUINAS') return [0, 4, 20, 24].every(hitIdx);
+  if (claimType === 'FIGURA') {
+    const p = state.patternGame;
+    return !!(p && PATTERNS[p.key] && PATTERNS[p.key].cells.every(hitIdx));
+  }
+  if (claimType === 'REGALO') {
+    const p = state.patternGame;
+    if (!p || !PATTERNS[p.key]) return false;
+    const gift = new Set(PATTERNS[p.key].cells);
+    for (let i = 0; i < 25; i++) { if (!gift.has(i) && !hitIdx(i)) return false; }
+    return true;
+  }
 
   if (claimType === 'LLENO') {
     for (let r = 0; r < 5; r++) {
@@ -1186,6 +1258,10 @@ function validateFolio(src) {
   }
 
   preview.innerHTML = buildTicketHTML(displayFolio, foundType, matrix);
+  if ((claimType === 'FIGURA' || claimType === 'REGALO') && !state.patternGame) {
+    box.innerHTML = '<span style="color:#b45309">No hay figura lanzada en esta corrida. Lanza una en Cabina (Juego interno) para validar este reclamo.</span>';
+    return;
+  }
   const isWinner = checkWinningPattern(matrix, state.drawnBalls, claimType);
   const fin = computeCorridaFinance();
   const ballCount = state.drawnBalls.length;
@@ -1201,14 +1277,14 @@ function validateFolio(src) {
     return;
   }
 
-  const basePrize = claimType === 'LLENO' ? fin.premioLleno : fin.premioLinea;
+  const basePrize = claimType === 'LLENO' ? fin.premioLleno : (INTERNAL_CLAIMS.includes(claimType) ? fin.premioInterno : fin.premioLinea);
   const cachitoWonAmount = wonCachito ? fin.pozoVivoCachito : 0;
   const totalPayout = basePrize + cachitoWonAmount;
 
   box.innerHTML = `
     <div style="color:#047857">
       <strong>¡BINGO VÁLIDO! Folio ${displayFolio}</strong> (${CARD_TYPES[foundType].label})<br/>
-      Premio ${claimType}: <strong>${formatMoney(basePrize)}</strong><br/>
+      Premio ${CLAIM_NAMES[claimType] || claimType}: <strong>${formatMoney(basePrize)}</strong><br/>
       ${wonCachito ? `<strong>¡GANÓ EL CACHITO EN BOLA #${ballCount}! +${formatMoney(cachitoWonAmount)}</strong><br/>` : ''}
       Total a pagar: <strong>${formatMoney(totalPayout)}</strong>
       ${expectedCode ? `<br/>Código de verificación esperado: <strong>${expectedCode}</strong> — debe coincidir con el impreso en el cartón de papel.` : ''}
@@ -1230,6 +1306,7 @@ function validateFolio(src) {
     label: displayFolio,
     type: foundType,
     prize: claimType,
+    prizeLabel: CLAIM_NAMES[claimType] || claimType,
     total: totalPayout,
     wonCachito,
     matrix
@@ -1239,7 +1316,7 @@ function validateFolio(src) {
   const bwShow = document.getElementById('btnHideWinner');
   if (bwShow) bwShow.classList.remove('hidden');
   if (panelShouldSpeak()) {
-    speakText(`¡Cartón ganador! Folio ${displayFolio}. Premio de ${claimType === 'LLENO' ? 'cartón lleno' : 'línea'} por ${formatMoney(totalPayout)}.`);
+    speakText(`¡Cartón ganador! Folio ${displayFolio}. Premio de ${CLAIM_NAMES[claimType] || claimType} por ${formatMoney(totalPayout)}.`);
   }
 }
 
@@ -1478,11 +1555,19 @@ function renderPantalla() {
     const w = state.lastWinner;
     if (w) {
       pw.classList.remove('hidden');
-      pw.innerHTML = `<div class="p-winner-banner">&#127942; ¡CARTÓN GANADOR! FOLIO ${w.label} &mdash; ${w.prize === 'LLENO' ? 'CARTÓN LLENO' : 'LÍNEA'} &middot; ${formatMoney(w.total)}${w.wonCachito ? ' &middot; ¡INCLUYE EL CACHITO!' : ''}</div><div class="p-winner-card">${buildTicketHTML(w.label, w.type, w.matrix)}</div>`;
+      pw.innerHTML = `<div class="p-winner-banner">&#127942; ¡CARTÓN GANADOR! FOLIO ${w.label} &mdash; ${(w.prizeLabel || w.prize || '').toUpperCase()} &middot; ${formatMoney(w.total)}${w.wonCachito ? ' &middot; ¡INCLUYE EL CACHITO!' : ''}</div><div class="p-winner-card">${buildTicketHTML(w.label, w.type, w.matrix)}</div>`;
     } else {
       pw.classList.add('hidden');
       pw.innerHTML = '';
     }
+  }
+  const pp = document.getElementById('pPattern');
+  if (pp) {
+    const pg = state.patternGame;
+    if (pg && PATTERNS[pg.key]) {
+      pp.classList.remove('hidden');
+      pp.innerHTML = `<div class="podium-label">Juego interno &mdash; ${pg.name}</div>${patternGridHTML(pg.key, 'pattern-grid-lg')}<div class="p-pattern-note">Las casillas doradas van <strong>REGALADAS</strong> en todos los cartones</div>`;
+    } else { pp.classList.add('hidden'); pp.innerHTML = ''; }
   }
   if (!tombola.animating) {
     document.getElementById('pTombolaStatus').textContent = state.drawnBalls.length
@@ -1494,6 +1579,7 @@ function renderPantalla() {
 let lastPantallaEventT = 0;
 let pLastBall = -1;
 let pLastWinnerKey = null;
+let pLastPatternKey = null;
 let pAudioUnlocked = false;
 function pantallaAfterState() {
   const last = state.drawnBalls[state.drawnBalls.length - 1];
@@ -1509,6 +1595,11 @@ function pantallaAfterState() {
     speakText(`¡Cartón ganador! Folio ${w.label}. Premio de ${w.prize === 'LLENO' ? 'cartón lleno' : 'línea'} por ${formatMoney(w.total)}.`);
   }
   pLastWinnerKey = wk;
+  const pgk = state.patternGame ? state.patternGame.key + '|' + state.patternGame.ts : null;
+  if (pgk && pgk !== pLastPatternKey) {
+    speakText(`Juego interno. ${state.patternGame.name}. Las casillas de la figura van regaladas en todos los cartones.`);
+  }
+  pLastPatternKey = pgk;
 }
 function pantallaSyncFromState() {
   loadState();
@@ -1637,6 +1728,8 @@ document.getElementById('btnSaveConfig').addEventListener('click', () => {
   state.config.pctCasa = parseFloat(document.getElementById('cfgPctCasa').value) || 25;
   state.config.pctLinea = parseFloat(document.getElementById('cfgPctLinea').value) || 20;
   state.config.pctLleno = parseFloat(document.getElementById('cfgPctLleno').value) || 80;
+  const cfgPctInternoEl = document.getElementById('cfgPctInterno');
+  if (cfgPctInternoEl) state.config.pctJuegoInterno = Math.min(100, Math.max(0, parseFloat(cfgPctInternoEl.value) || 0));
   state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 1500;
   state.config.bolaTope = parseInt(document.getElementById('cfgBolaTope').value, 10) || 35;
   state.config.bolaReinicio = state.config.bolaTope;
@@ -1732,6 +1825,12 @@ if (bankPackSizeEl) {
     saveState(); renderBankStatus();
   });
 }
+const btnLaunchPatternEl = document.getElementById('btnLaunchPattern');
+if (btnLaunchPatternEl) btnLaunchPatternEl.addEventListener('click', () => launchPattern(document.getElementById('patternSelect').value));
+const btnRandomPatternEl = document.getElementById('btnRandomPattern');
+if (btnRandomPatternEl) btnRandomPatternEl.addEventListener('click', () => launchPattern('RANDOM'));
+const btnClearPatternEl = document.getElementById('btnClearPattern');
+if (btnClearPatternEl) btnClearPatternEl.addEventListener('click', clearPattern);
 const btnBankGrowEl = document.getElementById('btnBankGrow');
 if (btnBankGrowEl) {
   btnBankGrowEl.addEventListener('click', () => {
