@@ -727,6 +727,9 @@ function tombolaStep() {
 }
 
 const pantallaChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('bolaDeOroPantalla') : null;
+window.__bolaDeOroSnapshot = function () {
+  try { return JSON.parse(JSON.stringify(state)); } catch (e) { return null; }
+};
 let pantallaSeenAt = 0;
 let pantallaAudioReady = false;
 function isPantallaConnected() { return Date.now() - pantallaSeenAt < 7000; }
@@ -1321,8 +1324,7 @@ let lastPantallaEventT = 0;
 let pLastBall = -1;
 let pLastWinnerKey = null;
 let pAudioUnlocked = false;
-function pantallaSyncFromState() {
-  loadState();
+function pantallaAfterState() {
   const last = state.drawnBalls[state.drawnBalls.length - 1];
   if (last != null && last !== pLastBall) {
     pLastBall = last;
@@ -1336,6 +1338,23 @@ function pantallaSyncFromState() {
     speakText(`¡Cartón ganador! Folio ${w.label}. Premio de ${w.prize === 'LLENO' ? 'cartón lleno' : 'línea'} por ${formatMoney(w.total)}.`);
   }
   pLastWinnerKey = wk;
+}
+function pantallaSyncFromState() {
+  loadState();
+  pantallaAfterState();
+}
+function pantallaApplySnapshot(snap) {
+  if (!snap || !Array.isArray(snap.drawnBalls)) return;
+  for (const k of Object.keys(snap)) state[k] = snap[k];
+  pantallaAfterState();
+}
+function pullFromOpener() {
+  try {
+    if (window.opener && !window.opener.closed && typeof window.opener.__bolaDeOroSnapshot === 'function') {
+      const snap = window.opener.__bolaDeOroSnapshot();
+      if (snap) pantallaApplySnapshot(snap);
+    }
+  } catch (e) { /* la ventana madre no responde */ }
 }
 function pantallaPlayBall(n) {
   const label = `${getLetterForNumber(n)}-${n}`;
@@ -1646,6 +1665,8 @@ if (IS_PANTALLA) {
   renderPantalla();
   pLastBall = state.drawnBalls.length ? state.drawnBalls[state.drawnBalls.length - 1] : -1;
   pLastWinnerKey = state.lastWinner ? state.lastWinner.key : null;
+  pullFromOpener();
+  setInterval(pullFromOpener, 1000);
   const beat = () => {
     try { localStorage.setItem('bolaDeOroHola', JSON.stringify({ t: Date.now(), audio: pAudioUnlocked })); } catch (e) { /* sin almacenamiento */ }
     if (pantallaChannel) { try { pantallaChannel.postMessage({ type: 'hola', t: Date.now(), audio: pAudioUnlocked }); } catch (e) { /* canal cerrado */ } }
