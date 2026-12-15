@@ -328,10 +328,16 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 1rem 0; }
 .tombola-chamber-wrap { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
 #tombolaCanvas { width: 300px; height: 300px; max-width: 70vw; }
 .tombola-stand {
-  width: 190px; height: 20px; margin-top: -16px;
-  background: linear-gradient(180deg, #cfc9b8, #a49c85);
-  border: 1px solid var(--border-strong); border-radius: 6px 6px 12px 12px;
-  box-shadow: 0 3px 6px rgba(35, 33, 28, 0.18);
+  width: 210px; height: 30px; margin-top: -14px;
+  background: linear-gradient(180deg, #e8e4d8, #b3ac97 55%, #8f8875);
+  border: 1px solid #98917c; border-radius: 8px 8px 14px 14px;
+  box-shadow: 0 6px 12px rgba(35, 33, 28, 0.25), inset 0 2px 3px rgba(255, 255, 255, 0.7);
+  position: relative;
+}
+.tombola-stand::after {
+  content: ''; position: absolute; left: 18px; right: 18px; bottom: 6px; height: 5px;
+  background: repeating-linear-gradient(90deg, rgba(60, 56, 44, 0.35) 0 10px, transparent 10px 18px);
+  border-radius: 3px;
 }
 .tombola-channel {
   flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 0.5rem;
@@ -342,20 +348,29 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 1rem 0; }
   letter-spacing: 1px; color: var(--muted); text-align: center;
 }
 .channel-track {
-  position: relative; height: 58px;
-  background: linear-gradient(180deg, #eceade, #f7f5ee);
-  border: 1px solid var(--border-strong); border-radius: 999px;
-  box-shadow: inset 0 3px 8px rgba(35, 33, 28, 0.15), inset 0 -2px 4px rgba(255, 255, 255, 0.8);
+  position: relative; height: 64px;
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, 0.98) 0%,
+    rgba(233, 230, 220, 0.35) 28%,
+    rgba(198, 193, 178, 0.30) 62%,
+    rgba(148, 142, 126, 0.50) 88%,
+    rgba(120, 115, 100, 0.55) 100%);
+  border: 1px solid #b6b09e; border-radius: 999px;
+  box-shadow:
+    inset 0 10px 14px rgba(255, 255, 255, 0.85),
+    inset 0 -12px 16px rgba(90, 84, 70, 0.28),
+    0 4px 10px rgba(35, 33, 28, 0.12);
   overflow: hidden;
 }
 .channel-track::before, .channel-track::after {
-  content: ''; position: absolute; left: 10px; right: 10px; height: 2px;
-  background: var(--gold-bright); opacity: 0.5; border-radius: 2px;
+  content: ''; position: absolute; top: 0; bottom: 0; width: 12px; z-index: 3;
+  background: linear-gradient(90deg, #8a6d1f, var(--gold-bright) 45%, #8a6d1f);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.25);
 }
-.channel-track::before { top: 7px; }
-.channel-track::after { bottom: 7px; }
+.channel-track::before { left: 14px; }
+.channel-track::after { right: 14px; }
 .travel-ball {
-  position: absolute; left: 6px; top: 6px;
+  position: absolute; left: 8px; bottom: 7px;
   width: 46px; height: 46px; border-radius: 50%;
   background: radial-gradient(circle at 32% 30%, #ffffff, #f3e3ac 45%, var(--gold-bright) 78%, var(--gold-dark));
   color: #3a2f08; font-weight: 800; font-size: 0.92rem;
@@ -398,8 +413,8 @@ body.pantalla-mode .pantalla-view { display: block; }
 .pantalla-stage { padding: 1.5rem; gap: 1.5rem; }
 .pantalla-stage #pTombolaCanvas { width: 440px; height: 440px; }
 .pantalla-stand { width: 260px; height: 26px; margin-top: -20px; }
-.pantalla-track { height: 76px; }
-.pantalla-travel { width: 62px; height: 62px; font-size: 1.1rem; left: 7px; top: 7px; }
+.pantalla-track { height: 82px; }
+.pantalla-travel { width: 62px; height: 62px; font-size: 1.1rem; left: 9px; bottom: 6px; }
 .pantalla-status { font-size: 1rem; }
 .pantalla-ball { width: 168px; height: 168px; font-size: 2.9rem; }
 .pantalla-counter { font-size: 1.05rem; padding: 0.55rem 1.1rem; }

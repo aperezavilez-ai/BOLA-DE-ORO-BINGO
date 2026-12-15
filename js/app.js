@@ -494,6 +494,7 @@ const tombola = {
   animating: false,
   exiting: null,
   exitedBall: null,
+  fanAngle: 0,
   W: 340, H: 340, CX: 170, CY: 165, R: 148, BALL_R: 13.5
 };
 
@@ -515,8 +516,10 @@ function tombolaInit() {
       n,
       x: tombola.CX + Math.cos(ang) * dist,
       y: tombola.CY + Math.sin(ang) * dist,
-      vx: (Math.random() - 0.5) * 1.6,
-      vy: (Math.random() - 0.5) * 1.6
+      vx: (Math.random() - 0.5) * 2.4,
+      vy: (Math.random() - 0.5) * 2.4,
+      rot: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 0.06
     });
   }
   const step = () => {
@@ -536,12 +539,24 @@ function tombolaStep() {
   const drawnSet = new Set(state.drawnBalls);
   const speed = tombola.agitation;
 
+  tombola.fanAngle += 0.22 * speed;
+  const jetWidth = R * 0.42;
   for (const b of tombola.balls) {
-    b.vy += 0.03 * speed;                    // gravedad suave
-    b.vx += (Math.random() - 0.5) * 0.05 * speed; // agitacion de la mezcla
-    b.vy += (Math.random() - 0.5) * 0.05 * speed;
+    const dxC = b.x - CX, dyC = b.y - CY;
+    // Chorro de aire del soplador: empuja hacia arriba, mas fuerte al centro
+    const jet = Math.exp(-(dxC * dxC) / (2 * jetWidth * jetWidth));
+    if (b.y > CY - R * 0.25) b.vy -= 0.17 * jet * speed;
+    // Circulacion: el flujo gira (sube por el centro, baja por las paredes)
+    const dC = Math.hypot(dxC, dyC) || 1;
+    b.vx += (-dyC / dC) * 0.014 * speed;
+    b.vy += (dxC / dC) * 0.014 * speed;
+    // Gravedad suave y turbulencia real (no solo temblor)
+    b.vy += 0.026;
+    b.vx += (Math.random() - 0.5) * 0.085 * speed;
+    b.vy += (Math.random() - 0.5) * 0.085 * speed;
     b.x += b.vx * speed;
     b.y += b.vy * speed;
+    b.rot += (b.vx / BALL_R) * 0.85 + b.spin * speed;
     // rebote contra la pared circular de la esfera
     const dx = b.x - CX, dy = b.y - CY;
     const d = Math.hypot(dx, dy);
@@ -553,10 +568,10 @@ function tombolaStep() {
       const dot = b.vx * nx + b.vy * ny;
       b.vx -= 2 * dot * nx;
       b.vy -= 2 * dot * ny;
-      b.vx *= 0.92; b.vy *= 0.92;
+      b.vx *= 0.94; b.vy *= 0.94;
     }
-    // tope de velocidad para que la mezcla sea estable
-    const v = Math.hypot(b.vx, b.vy), vmax = 3.2;
+    // tope de velocidad: mezcla energica pero estable
+    const v = Math.hypot(b.vx, b.vy), vmax = 5.4;
     if (v > vmax) { b.vx = b.vx / v * vmax; b.vy = b.vy / v * vmax; }
   }
   // la bola elegida es succionada hacia el puerto de salida
@@ -606,23 +621,52 @@ function tombolaStep() {
   ctx.lineWidth = 1; ctx.strokeStyle = '#d4d0c4';
   ctx.beginPath(); ctx.arc(CX, CY, R + 9, 0, Math.PI * 2); ctx.stroke();
 
-  // bolas de colores por letra, con circulo blanco y numero (como las reales)
+  // ventilador del soplador (fondo de la esfera, detras de las bolas)
+  const fanX = CX, fanY = CY + R * 0.70, fanR = R * 0.30;
+  ctx.save();
+  ctx.translate(fanX, fanY);
+  ctx.beginPath(); ctx.arc(0, 0, fanR + 5, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(120,116,104,0.20)'; ctx.fill();
+  ctx.rotate(tombola.fanAngle);
+  ctx.fillStyle = 'rgba(90,86,76,0.35)';
+  for (let k = 0; k < 3; k++) {
+    ctx.rotate((Math.PI * 2) / 3);
+    ctx.beginPath();
+    ctx.ellipse(fanR * 0.52, 0, fanR * 0.52, fanR * 0.24, 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.beginPath(); ctx.arc(fanX, fanY, 6, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(90,86,76,0.5)'; ctx.fill();
+
+  // bolas de colores por letra que RUEDAN: su cara gira con el movimiento
   for (const b of bs) {
     if (drawnSet.has(b.n) || b.n === tombola.exitedBall) continue;
+    // sombra suave bajo cada bola
+    ctx.beginPath();
+    ctx.ellipse(b.x + 2, b.y + BALL_R * 0.78, BALL_R * 0.85, BALL_R * 0.34, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(60,55,40,0.10)'; ctx.fill();
     const cols = BALL_COLORS[getLetterForNumber(b.n)];
-    const g = ctx.createRadialGradient(b.x - 4, b.y - 5, 2, b.x, b.y, BALL_R);
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.rot);
+    const g = ctx.createRadialGradient(-4, -5, 2, 0, 0, BALL_R);
     g.addColorStop(0, cols[0]); g.addColorStop(0.55, cols[1]); g.addColorStop(1, cols[2]);
-    ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
+    ctx.beginPath(); ctx.arc(0, 0, BALL_R, 0, Math.PI * 2);
     ctx.fillStyle = g; ctx.fill();
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.stroke();
-    // circulo blanco central con el numero
-    ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R * 0.62, 0, Math.PI * 2);
+    // brillo fijo de la bola (no gira con el numero)
+    ctx.beginPath(); ctx.arc(-BALL_R * 0.34, -BALL_R * 0.38, BALL_R * 0.30, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
+    // circulo blanco central con el numero (gira con la bola: rueda de verdad)
+    ctx.beginPath(); ctx.arc(0, 0, BALL_R * 0.62, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff'; ctx.fill();
     ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.stroke();
     ctx.fillStyle = '#1f2937';
     ctx.font = `bold ${Math.max(9, BALL_R * 0.72)}px Segoe UI, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(String(b.n), b.x, b.y + 0.5);
+    ctx.fillText(String(b.n), 0, 0.5);
+    ctx.restore();
   }
 
   // brillo del cristal
