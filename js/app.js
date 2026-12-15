@@ -1169,7 +1169,7 @@ function renderHistory() {
    Un clic para empezar: las bolas salen solas, cada una con su proceso
    completo en la tombola y una pausa configurable entre bola y bola.
    Se pausa solo si un carton virtual canta CARTON LLENO o al llegar a 75. */
-const autoDraw = { mode: 'off', timer: null, countdownTimer: null, pendingPause: false };
+const autoDraw = { mode: 'off', timer: null, countdownTimer: null, pendingPause: false, remainingSec: 0 };
 
 function setAutoStatus(text) {
   const el = document.getElementById('autoStatus');
@@ -1238,18 +1238,14 @@ function afterAutoBall() {
   scheduleNextAutoBall();
 }
 
-function scheduleNextAutoBall() {
-  if (autoDraw.mode !== 'running') return;
-  if (state.drawnBalls.length >= 75) {
-    stopAuto('Sorteo automático terminado: salieron las 75 bolas.');
-    return;
-  }
-  let remaining = Math.max(1, Math.round((state.autoPauseSec || 5) * (state.speedFactor || 1)));
+function armAutoCountdown(remaining) {
+  clearAutoTimers();
+  autoDraw.remainingSec = remaining;
   setAutoStatus(`Sorteo automático en curso: siguiente bola en ${remaining} s…`);
   sendPantallaEvent({ type: 'auto-wait', sec: remaining });
   autoDraw.countdownTimer = setInterval(() => {
-    remaining -= 1;
-    if (remaining > 0 && autoDraw.mode === 'running') setAutoStatus(`Sorteo automático en curso: siguiente bola en ${remaining} s…`);
+    autoDraw.remainingSec -= 1;
+    if (autoDraw.remainingSec > 0 && autoDraw.mode === 'running') setAutoStatus(`Sorteo automático en curso: siguiente bola en ${autoDraw.remainingSec} s…`);
   }, 1000);
   autoDraw.timer = setTimeout(() => {
     if (autoDraw.countdownTimer) { clearInterval(autoDraw.countdownTimer); autoDraw.countdownTimer = null; }
@@ -1258,21 +1254,27 @@ function scheduleNextAutoBall() {
     drawNextBall(afterAutoBall);
   }, remaining * 1000);
 }
+function scheduleNextAutoBall() {
+  if (autoDraw.mode !== 'running') return;
+  if (state.drawnBalls.length >= 75) {
+    stopAuto('Sorteo automático terminado: salieron las 75 bolas.');
+    return;
+  }
+  armAutoCountdown(Math.max(1, Math.round((state.autoPauseSec || 5) * (state.speedFactor || 1))));
+}
 
 function startAuto() {
   if (autoDraw.mode !== 'off') return;
   const fin = computeCorridaFinance();
-  if (fin.totalCards === 0) {
-    setAutoStatus('Registra al menos un cartón (físico o virtual) antes de iniciar el sorteo automático.');
-    return;
-  }
   if (state.drawnBalls.length >= 75) {
     setAutoStatus('Ya salieron las 75 bolas de esta corrida.');
     return;
   }
   autoDraw.mode = 'running';
   autoUI();
-  setAutoStatus('Sorteo automático en curso: girando la tómbola…' + (isPantallaConnected() ? ' Pantalla conectada: el recorrido y el canto se ven y se escuchan en la TV.' : ''));
+  setAutoStatus('Sorteo automático en curso: girando la tómbola…'
+    + (fin.totalCards === 0 ? ' (Sin cartones registrados: el sorteo corre igual, pero sin aviso de cartón lleno virtual.)' : '')
+    + (isPantallaConnected() ? ' Pantalla conectada: el recorrido y el canto se ven y se escuchan en la TV.' : ''));
   sendPantallaEvent({ type: 'auto-start' });
   drawNextBall(afterAutoBall);
 }
@@ -1339,6 +1341,7 @@ function pantallaPlayBall(n) {
   tombola.agitation = 3.2;
   renderPantalla();
   if (status) status.textContent = 'La tómbola está girando…';
+  const speedF = state.speedFactor || 1;
   setTimeout(() => {
     if (status) status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
     tombola.agitation = 1.6;
@@ -1352,9 +1355,9 @@ function pantallaPlayBall(n) {
       { transform: `translate(${travelDist * 0.30}px, -6px) rotate(${Math.round(rollDeg * 0.3)}deg)`, offset: 0.3 },
       { transform: `translate(${travelDist * 0.65}px, 0px) rotate(${Math.round(rollDeg * 0.65)}deg)`, offset: 0.65 },
       { transform: `translate(${travelDist}px, 0px) rotate(${rollDeg}deg)` }
-    ], { duration: 1300, easing: 'cubic-bezier(.25,.7,.35,1)' });
+    ], { duration: Math.round(1300 * speedF), easing: 'cubic-bezier(.25,.7,.35,1)' });
     roll.onfinish = () => { travel.style.opacity = '0'; finishPantallaPlay(); };
-  }, 700);
+  }, Math.round(700 * speedF));
   function finishPantallaPlay() {
     tombola.animating = false;
     tombola.agitation = 1;
@@ -1465,6 +1468,11 @@ if (voiceVolumeEl2) {
   });
 }
 
+['voiceVolume', 'voiceRate'].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener('change', () => { if (state.voiceOn) speakText('Bola de Oro'); });
+});
+
 const voiceRateEl2 = document.getElementById('voiceRate');
 if (voiceRateEl2) {
   voiceRateEl2.addEventListener('input', (e) => {
@@ -1476,9 +1484,17 @@ if (voiceRateEl2) {
 const speedFactorEl = document.getElementById('speedFactor');
 if (speedFactorEl) {
   speedFactorEl.addEventListener('change', (e) => {
+    const oldFactor = state.speedFactor || 1;
     state.speedFactor = parseFloat(e.target.value) || 1;
     saveState();
-    setAutoStatus(`Velocidad ajustada: ${e.target.selectedOptions[0].text}. Aplica desde la siguiente bola.`);
+    if (autoDraw.mode === 'running' && autoDraw.timer) {
+      // La espera en curso se re-escala al momento: el cambio se nota ya, no hasta la otra bola
+      const scaled = Math.max(1, Math.round((autoDraw.remainingSec || 1) * (state.speedFactor / oldFactor)));
+      armAutoCountdown(scaled);
+      setAutoStatus(`Velocidad ajustada: ${e.target.selectedOptions[0].text}. La espera se ajustó a ${scaled} s.`);
+    } else {
+      setAutoStatus(`Velocidad ajustada: ${e.target.selectedOptions[0].text}. Aplica desde la siguiente bola.`);
+    }
   });
 }
 const autoIntervalEl = document.getElementById('autoInterval');
