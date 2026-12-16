@@ -719,6 +719,7 @@ const tombola = {
   exitAnim: null,
   onExited: null,
   fanAngle: 0,
+  use3D: false,
   W: 340, H: 340, CX: 170, CY: 165, R: 148, BALL_R: 13.5
 };
 
@@ -755,7 +756,24 @@ function tombolaInit() {
     tombola.raf = requestAnimationFrame(step);
   };
   tombola.raf = requestAnimationFrame(step);
+  tryEnable3D();
 }
+
+function tryEnable3D() {
+  if (tombola.use3D || !window.Tombola3D) return;
+  const canvas2d = document.getElementById(IS_PANTALLA ? 'pTombolaCanvas' : 'tombolaCanvas');
+  if (!canvas2d) return;
+  try {
+    const handle = window.Tombola3D.attach(canvas2d, tombola, {
+      isDrawn: (n) => state.drawnBalls.includes(n)
+    });
+    if (handle) {
+      tombola.use3D = true;
+      canvas2d.style.display = 'none';
+    }
+  } catch (e) { /* sin 3D: se queda el canvas 2D */ }
+}
+window.addEventListener('tombola3d-ready', tryEnable3D);
 
 function tombolaStep() {
   const ctx = tombola.ctx;
@@ -847,7 +865,8 @@ function tombolaStep() {
     }
   }
 
-  // ---- dibujo ----
+  // ---- dibujo (si la escena 3D esta activa, ella dibuja el mismo estado) ----
+  if (!tombola.use3D) {
   ctx.clearRect(0, 0, tombola.W, tombola.H);
   // esfera de cristal
   const glass = ctx.createRadialGradient(CX - 50, CY - 60, 30, CX, CY, R + 6);
@@ -969,6 +988,7 @@ function tombolaStep() {
   ctx.beginPath(); ctx.arc(CX + R + 2, CY, 8.5, 0, Math.PI * 2);
   ctx.fillStyle = '#101318'; ctx.fill();
   ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.stroke();
+  }
 }
 
 const pantallaChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('bolaDeOroPantalla') : null;
