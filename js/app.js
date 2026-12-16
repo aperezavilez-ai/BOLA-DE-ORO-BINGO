@@ -24,7 +24,7 @@ const state = {
     pctLinea: 20,
     pctLleno: 80,
     pctJuegoInterno: 10,
-    cachitoPool: 1500,
+    cachitoPool: 0,
     bolaTope: 35,
     bolaReinicio: 35,
     juegosParaSubir: 2,
@@ -250,6 +250,8 @@ function restoreControlsFromState() {
 }
 
 function updateUI() {
+  const pzNow = document.getElementById('prizesNow');
+  if (pzNow && !IS_PANTALLA) pzNow.innerHTML = prizesStripHTML(computeCorridaFinance());
   renderPatternUI();
   const bwEl = document.getElementById('btnHideWinner');
   if (bwEl) bwEl.classList.toggle('hidden', !state.lastWinner);
@@ -1467,7 +1469,7 @@ function confirmWinner() {
   (w.claims && w.claims.length ? w.claims : [w.claimType]).forEach(ct => state.paidClaims.push({ folio: w.folio, claimType: ct }));
   if (w.wonCachito) {
     state.cachitoWonThisCorrida = true;
-    state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 1500;
+    state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 0;
     state.config.bolaTope = state.config.bolaReinicio;
     state.config.juegosSinCaer = 0;
   }
@@ -1477,6 +1479,13 @@ function confirmWinner() {
   if (tBtnC) tBtnC.classList.add('hidden');
   state.pendingWinner = null;
   updateUI();
+}
+
+function factoryReset() {
+  if (!confirm('Esto borra TODOS los datos de prueba guardados en este navegador (ventas, corridas, pozos e historial) y deja el sistema en ceros. ¿Continuar?')) return;
+  if (!confirm('Segunda confirmación: el arranque en ceros no se puede deshacer. ¿Borrar todo ahora?')) return;
+  try { localStorage.removeItem(STORAGE_KEY); } catch (e) { /* sin almacenamiento */ }
+  try { location.reload(); } catch (e) { /* recarga manual */ }
 }
 
 function nextCorrida() {
@@ -1489,7 +1498,7 @@ function nextCorrida() {
 
   // Pozo del Cachito: si cayó en esta corrida, reinicia a la base; si no, acumula.
   if (state.cachitoWonThisCorrida) {
-    state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 1500;
+    state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 0;
     state.config.bolaTope = state.config.bolaReinicio;
     state.config.juegosSinCaer = 0;
   } else {
@@ -1676,9 +1685,19 @@ function startAuto() {
 }
 
 /* ================= VISTA DE PANTALLA (exhibicion) ================= */
+function prizesStripHTML(fin) {
+  const chip = (label, amount) => `<div class="prize-chip"><span>${label}</span><strong>${formatMoney(amount)}</strong></div>`;
+  let chips = chip('LÍNEA', fin.premioLinea) + chip('BINGO · CARTÓN LLENO', fin.premioLleno);
+  if (state.patternGame) chips += chip('SUPERIOR / ESQUINAS / FIGURA', fin.premioInterno);
+  chips += chip('POZO EL CACHITO', fin.pozoVivoCachito);
+  return chips;
+}
+
 function renderPantalla() {
   if (!IS_PANTALLA) return;
   const fin = computeCorridaFinance();
+  const ppz = document.getElementById('pPrizes');
+  if (ppz) ppz.innerHTML = prizesStripHTML(fin);
   document.getElementById('pCorridaNum').textContent = state.corridaNumber;
   document.getElementById('pCachitoAmount').textContent = formatMoney(fin.pozoVivoCachito);
   document.getElementById('pCachitoLimit').textContent = `Sale hasta Bola #${state.config.bolaTope}`;
@@ -1863,6 +1882,8 @@ document.getElementById('validateFolioInput').addEventListener('keydown', (e) =>
 const tFolioInput = document.getElementById('tValidateFolioInput');
 if (tFolioInput) tFolioInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') validateFolio('taquilla'); });
 document.getElementById('btnConfirmWinner').addEventListener('click', confirmWinner);
+const btnFR = document.getElementById('btnFactoryReset');
+if (btnFR) btnFR.addEventListener('click', factoryReset);
 
 document.getElementById('btnSaveConfig').addEventListener('click', () => {
   const sumaDistribucion = (parseFloat(document.getElementById('cfgPctPremios').value) || 0)
@@ -1885,7 +1906,7 @@ document.getElementById('btnSaveConfig').addEventListener('click', () => {
   state.config.pctLleno = parseFloat(document.getElementById('cfgPctLleno').value) || 80;
   const cfgPctInternoEl = document.getElementById('cfgPctInterno');
   if (cfgPctInternoEl) state.config.pctJuegoInterno = Math.min(100, Math.max(0, parseFloat(cfgPctInternoEl.value) || 0));
-  state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 1500;
+  state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 0;
   state.config.bolaTope = parseInt(document.getElementById('cfgBolaTope').value, 10) || 35;
   state.config.bolaReinicio = state.config.bolaTope;
   state.config.juegosParaSubir = parseInt(document.getElementById('cfgJuegosSubir').value, 10) || 2;
