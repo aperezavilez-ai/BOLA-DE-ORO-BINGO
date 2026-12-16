@@ -319,6 +319,10 @@ function updateUI() {
   document.getElementById('sesCartonesTotales').textContent = state.session.cartonesTotales;
   document.getElementById('sesPremiosPagados').textContent = formatMoney(state.session.premiosPagados);
   document.getElementById('sesUtilidadCasa').textContent = formatMoney(state.session.utilidadCasa);
+  const sAcum = document.getElementById('sesAcumuladoFondo');
+  if (sAcum) sAcum.textContent = formatMoney(fin.acumuladoVivo);
+  const sCach = document.getElementById('sesCachitoFijo');
+  if (sCach) sCach.textContent = formatMoney(state.config.cachitoPremio || 0);
 
   renderLotsTable();
   renderMasterBoard();
@@ -1547,6 +1551,34 @@ function confirmWinner() {
   updateUI();
 }
 
+function resetSession() {
+  if (!confirm('¿Borrar el historial de corridas y el corte de caja para empezar desde cero? Se borran ventas, premios, corridas y el fondo del Acumulado. Se CONSERVAN tus parámetros, la clave del banco y los paquetes impresos.')) return;
+  if (!confirm('Confirma una vez más: el historial y el corte se borran y la numeración vuelve a la corrida #1.')) return;
+  if (autoDraw.mode !== 'off') stopAuto('Sorteo automático detenido: arranque desde cero.');
+  state.session = { ventasTotales: 0, cartonesTotales: 0, premiosPagados: 0, utilidadCasa: 0, historial: [] };
+  state.corridaNumber = 1;
+  const cn = document.getElementById('corridaNumber');
+  if (cn) cn.value = 1;
+  state.physicalLots = [];
+  state.virtualCards = [];
+  state.drawnBalls = [];
+  state.paidClaims = [];
+  state.patternGame = null;
+  state.lastWinner = null;
+  state.pendingWinner = null;
+  state.corridaPremiosPagados = 0;
+  state.acumuladoWonThisCorrida = false;
+  state.config.acumuladoPool = 0;
+  state.config.juegosSinCaer = 0;
+  state.config.bolaTope = state.config.bolaReinicio;
+  state.salesLocked = false;
+  tombola.marked = null; tombola.exiting = null; tombola.exitAnim = null; tombola.onExited = null; tombola.exitedBall = null;
+  saveState();
+  renderHistory();
+  updateUI();
+  alert('Listo: historial borrado y sistema desde cero (corrida #1). Tus parámetros y tu banco se conservaron.');
+}
+
 function factoryReset() {
   if (!confirm('Esto borra TODOS los datos de prueba guardados en este navegador (ventas, corridas, pozos e historial) y deja el sistema en ceros. ¿Continuar?')) return;
   if (!confirm('Segunda confirmación: el arranque en ceros no se puede deshacer. ¿Borrar todo ahora?')) return;
@@ -1618,7 +1650,7 @@ function nextCorrida() {
 
 function renderHistory() {
   const tbody = document.getElementById('historyTableBody');
-  if (state.session.historial.length === 0) return;
+  if (state.session.historial.length === 0) { tbody.innerHTML = '<tr><td colspan="6" class="empty">Aún no hay corridas finalizadas.</td></tr>'; return; }
   tbody.innerHTML = state.session.historial.map(h => `
     <tr>
       <td>#${h.num}</td>
@@ -1962,6 +1994,8 @@ const pSelEl = document.getElementById('partidaSelect');
 if (pSelEl) pSelEl.addEventListener('change', (e) => setPartida(e.target.value));
 const chkAcum = document.getElementById('chkAcumuladoEnJuego');
 if (chkAcum) chkAcum.addEventListener('change', (e) => { state.acumuladoEnJuego = !!e.target.checked; saveState(); updateUI(); });
+const btnRS = document.getElementById('btnResetSession');
+if (btnRS) btnRS.addEventListener('click', resetSession);
 const btnFR = document.getElementById('btnFactoryReset');
 if (btnFR) btnFR.addEventListener('click', factoryReset);
 
