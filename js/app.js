@@ -58,6 +58,7 @@ const state = {
   bankSerieTracked: '',
   corridaPremiosPagados: 0,
   acumuladoWonThisCorrida: false,
+  acumuladoEnJuego: true,
   operationMode: 'hybrid'
 };
 
@@ -183,6 +184,7 @@ function loadState() {
       if (typeof state.config.acumuladoPool !== 'number') state.config.acumuladoPool = 0;
       if (typeof state.config.cachitoPremio !== 'number') state.config.cachitoPremio = 0;
       state.acumuladoWonThisCorrida = !!(saved.acumuladoWonThisCorrida ?? saved.cachitoWonThisCorrida);
+      state.acumuladoEnJuego = saved.acumuladoEnJuego !== false;
       Object.assign(state.session, saved.session || {});
       state.corridaNumber = saved.corridaNumber || 1;
       state.selectedType = saved.selectedType || 'ROJO';
@@ -207,6 +209,8 @@ function loadState() {
   } catch (e) { /* estado guardado ilegible: se arranca limpio */ }
 }
 function restoreControlsFromState() {
+  const chkAcumView = document.getElementById('chkAcumuladoEnJuego');
+  if (chkAcumView) chkAcumView.checked = state.acumuladoEnJuego !== false;
   document.getElementById('corridaNumber').value = state.corridaNumber;
   document.getElementById('cfgPctPremios').value = state.config.pctPremios;
   document.getElementById('cfgPctAcumulado').value = (state.config.pctAcumulado ?? state.config.pctCachito ?? 10);
@@ -291,7 +295,10 @@ function updateUI() {
   document.getElementById('ballCount').textContent = ballCount;
   document.getElementById('virtualBallCount').textContent = ballCount;
   const alertBar = document.getElementById('cachitoAlertBar');
-  if (ballCount <= state.config.bolaTope) {
+  if (state.acumuladoEnJuego === false) {
+    alertBar.className = 'cachito-live-status closed';
+    alertBar.innerHTML = `ACUMULADO EN ACUMULACIÓN: este juego no lo pone en juego (${formatMoney(fin.acumuladoVivo)}) · Se juega por los premios de la corrida.`
+  } else if (ballCount <= state.config.bolaTope) {
     alertBar.className = 'cachito-live-status active';
     alertBar.innerHTML = `ACUMULADO ACTIVO: Sale hasta la bola #<strong>${state.config.bolaTope}</strong> (${formatMoney(fin.acumuladoVivo)})`
   } else {
@@ -1413,7 +1420,7 @@ function validateFolio(src) {
   if (checkWinningPattern(matrix, state.drawnBalls, 'ESQUINAS')) addWon('ESQUINAS', fin.premioInterno);
   if (state.patternGame && checkWinningPattern(matrix, state.drawnBalls, 'FIGURA')) addWon('FIGURA', fin.premioInterno);
   if (!hasLleno && checkWinningPattern(matrix, state.drawnBalls, 'LINEA')) addWon('LINEA', fin.premioLinea);
-  const wonAcumulado = hasLleno && ballCount <= state.config.bolaTope; // el REGALO no aplica al Acumulado (regla v2.6)
+  const wonAcumulado = hasLleno && ballCount <= state.config.bolaTope && state.acumuladoEnJuego !== false; // el REGALO no aplica al Acumulado (regla v2.6); y solo cae si el juego en proceso lo pone en juego
 
   if (won.length === 0) {
     const yaTiene = ['LLENO','REGALO','LINEA_SUPERIOR','ESQUINAS','FIGURA','LINEA'].filter(ct => yaCobrados(ct) && checkWinningPattern(matrix, state.drawnBalls, ct));
@@ -1710,7 +1717,7 @@ function renderPantalla() {
   if (ppz) ppz.innerHTML = prizesStripHTML(fin);
   document.getElementById('pCorridaNum').textContent = state.corridaNumber;
   document.getElementById('pCachitoAmount').textContent = formatMoney(fin.acumuladoVivo);
-  document.getElementById('pCachitoLimit').textContent = `Sale hasta Bola #${state.config.bolaTope}`;
+  document.getElementById('pCachitoLimit').textContent = state.acumuladoEnJuego === false ? 'En acumulación en este juego' : `Sale hasta Bola #${state.config.bolaTope}`;
   document.getElementById('pBallCount').textContent = state.drawnBalls.length;
   const last = state.drawnBalls[state.drawnBalls.length - 1];
   setBallFace(document.getElementById('pPodiumBall'), last != null ? last : null);
@@ -1892,6 +1899,8 @@ document.getElementById('validateFolioInput').addEventListener('keydown', (e) =>
 const tFolioInput = document.getElementById('tValidateFolioInput');
 if (tFolioInput) tFolioInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') validateFolio('taquilla'); });
 document.getElementById('btnConfirmWinner').addEventListener('click', confirmWinner);
+const chkAcum = document.getElementById('chkAcumuladoEnJuego');
+if (chkAcum) chkAcum.addEventListener('change', (e) => { state.acumuladoEnJuego = !!e.target.checked; saveState(); updateUI(); });
 const btnFR = document.getElementById('btnFactoryReset');
 if (btnFR) btnFR.addEventListener('click', factoryReset);
 
