@@ -722,12 +722,16 @@ const tombola = {
 function tombolaInit() {
   const canvas = document.getElementById(IS_PANTALLA ? 'pTombolaCanvas' : 'tombolaCanvas');
   if (!canvas || !canvas.getContext) return;
-  tombola.W = canvas.width; tombola.H = canvas.height;
+  const logicalSize = canvas.width;
+  const DPR = 2;
+  canvas.width = logicalSize * DPR; canvas.height = logicalSize * DPR;
+  tombola.W = logicalSize; tombola.H = logicalSize;
   tombola.CX = tombola.W / 2; tombola.CY = tombola.H / 2 - 5;
   tombola.R = tombola.W / 2 - 22;
   tombola.BALL_R = tombola.W > 400 ? 17 : 13.5;
   try { tombola.ctx = canvas.getContext('2d'); } catch (e) { tombola.ctx = null; }
   if (!tombola.ctx) return;
+  if (tombola.ctx.setTransform) tombola.ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
   tombola.balls = [];
   for (let n = 1; n <= 75; n++) {
@@ -897,9 +901,17 @@ function tombolaStep() {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(b.n), 0, 0.5);
     ctx.restore();
-    // brillo especular FIJO (la luz no gira con la bola)
-    ctx.beginPath(); ctx.arc(b.x - BALL_R * 0.30, b.y - BALL_R * 0.34, BALL_R * 0.30, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.20)'; ctx.fill();
+    // profundidad: las bolas del fondo de la pila se oscurecen un poco
+    if (b.y > CY) {
+      ctx.beginPath(); ctx.arc(b.x, b.y, BALL_R, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(8,10,24,${(((b.y - CY) / R) * 0.12).toFixed(3)})`; ctx.fill();
+    }
+    // brillo especular FIJO (la luz no gira con la bola): raya alargada + punto
+    ctx.save();
+    ctx.translate(b.x, b.y); ctx.rotate(-0.55);
+    ctx.beginPath(); ctx.ellipse(-BALL_R * 0.30, -BALL_R * 0.44, BALL_R * 0.34, BALL_R * 0.15, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.30)'; ctx.fill();
+    ctx.restore();
     ctx.beginPath(); ctx.arc(b.x - BALL_R * 0.36, b.y - BALL_R * 0.42, BALL_R * 0.14, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
   }
@@ -913,6 +925,16 @@ function tombolaStep() {
   ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.stroke();
   ctx.beginPath(); ctx.arc(CX, CY, R - 3, 0.55, 1.05);
   ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
+  // reflejo de ventana: banda diagonal de luz sobre el cristal
+  ctx.save();
+  ctx.beginPath(); ctx.arc(CX, CY, R - 2, 0, Math.PI * 2); ctx.clip();
+  ctx.translate(CX - R * 0.40, CY - R * 0.50); ctx.rotate(0.5);
+  const winBand = ctx.createLinearGradient(0, -80, 0, 80);
+  winBand.addColorStop(0, 'rgba(255,255,255,0)');
+  winBand.addColorStop(0.5, 'rgba(255,255,255,0.13)');
+  winBand.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = winBand; ctx.fillRect(-26, -85, 52, 170);
+  ctx.restore();
   // puerto de salida metalico con boca oscura
   const portG = ctx.createRadialGradient(CX + R - 2, CY - 4, 2, CX + R + 2, CY, 16);
   portG.addColorStop(0, '#f8fafc'); portG.addColorStop(0.6, '#9aa3ad'); portG.addColorStop(1, '#4b5563');
