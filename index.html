@@ -218,6 +218,7 @@
           <div class="tombola-stage" id="tombolaStage">
             <div class="tombola-chamber-wrap">
               <canvas id="tombolaCanvas" width="340" height="340"></canvas>
+              <div class="scene-badge" title="Cargando la escena 3D">3D…</div>
               <div class="tombola-stand"></div>
             </div>
             <div class="tombola-channel">
@@ -573,6 +574,7 @@
       <div class="tombola-stage pantalla-stage">
         <div class="tombola-chamber-wrap">
           <canvas id="pTombolaCanvas" width="460" height="460"></canvas>
+          <div class="scene-badge" title="Cargando la escena 3D">3D…</div>
           <div class="tombola-stand pantalla-stand"></div>
         </div>
         <div class="tombola-channel">
@@ -604,12 +606,6 @@
   </main>
 
   <script src="js/app.js"></script>
-  <script type="importmap">
-    { "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-    } }
-  </script>
-  <script type="module" src="js/tombola3d.js"></script>
+  <script src="js/tombola3d.js"></script>
 </body>
 </html>

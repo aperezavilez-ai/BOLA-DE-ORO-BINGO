@@ -790,3 +790,14 @@ body.pantalla-mode {
   background: radial-gradient(ellipse, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) 70%);
 }
 .tombola-stage { box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.55), 0 18px 36px rgba(0, 0, 0, 0.45); }
+
+/* ---------- Placa de estado de la escena (3D / respaldo 2D) ---------- */
+.tombola-chamber-wrap { position: relative; }
+.scene-badge {
+  position: absolute; top: 6px; right: 6px; z-index: 5;
+  font-size: 0.62rem; font-weight: 800; letter-spacing: 1px;
+  color: #f0d98c; background: rgba(10, 14, 26, 0.72);
+  border: 1px solid rgba(233, 199, 102, 0.45); border-radius: 999px;
+  padding: 0.18rem 0.55rem; pointer-events: none;
+}
+.scene-badge.on { color: #0d3a22; background: linear-gradient(180deg, #8bf0b6, #3ecf72); border-color: #8bf0b6; }
