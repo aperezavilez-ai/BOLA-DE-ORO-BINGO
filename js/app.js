@@ -59,6 +59,7 @@ const state = {
   corridaPremiosPagados: 0,
   acumuladoWonThisCorrida: false,
   acumuladoEnJuego: true,
+  partida: 'LINEA',
   operationMode: 'hybrid'
 };
 
@@ -185,6 +186,7 @@ function loadState() {
       if (typeof state.config.cachitoPremio !== 'number') state.config.cachitoPremio = 0;
       state.acumuladoWonThisCorrida = !!(saved.acumuladoWonThisCorrida ?? saved.cachitoWonThisCorrida);
       state.acumuladoEnJuego = saved.acumuladoEnJuego !== false;
+      state.partida = PARTIDAS[saved.partida] ? saved.partida : 'LINEA';
       Object.assign(state.session, saved.session || {});
       state.corridaNumber = saved.corridaNumber || 1;
       state.selectedType = saved.selectedType || 'ROJO';
@@ -264,6 +266,12 @@ function restoreControlsFromState() {
 function updateUI() {
   const pzNow = document.getElementById('prizesNow');
   if (pzNow && !IS_PANTALLA) pzNow.innerHTML = prizesStripHTML(computeCorridaFinance());
+  const pSel = document.getElementById('partidaSelect');
+  if (pSel && !IS_PANTALLA) {
+    pSel.value = state.partida || 'LINEA';
+    const ps = document.getElementById('partidaStatus');
+    if (ps) { const pd = partidaActual(); ps.textContent = `En juego: ${pd.name} — paga: ${pd.desc}.`; }
+  }
   renderPatternUI();
   const bwEl = document.getElementById('btnHideWinner');
   if (bwEl) bwEl.classList.toggle('hidden', !state.lastWinner);
@@ -1192,6 +1200,23 @@ const PATTERNS = {
   CRUZ: { name: 'Cruz (+)', cells: [2, 7, 10, 11, 12, 13, 14, 17, 22] },
   DIAMANTE: { name: 'Diamante', cells: [2, 6, 8, 10, 14, 16, 18, 22] }
 };
+const PARTIDAS = {
+  LINEA: { name: 'Línea', claims: ['LINEA', 'LLENO'], desc: 'Línea (cualquier línea) y Cartón Lleno' },
+  LINEA_SUPERIOR: { name: 'Línea Superior', claims: ['LINEA_SUPERIOR'], desc: 'Solo Línea Superior' },
+  ESQUINAS: { name: 'Cuatro Esquinas', claims: ['ESQUINAS'], desc: 'Solo Cuatro Esquinas' },
+  FIGURA: { name: 'Figura', claims: ['FIGURA', 'REGALO'], desc: 'La figura lanzada (y el lleno con regalo)' },
+  CACHITO: { name: 'Cachito', claims: ['LLENO'], cachito: true, desc: 'El Cartón Lleno se lleva El Cachito (premio fijo)' },
+  LLENO: { name: 'Cartón Lleno (Bingo)', claims: ['LLENO'], desc: 'Solo Cartón Lleno' }
+};
+function partidaActual() { return PARTIDAS[state.partida] || PARTIDAS.LINEA; }
+function setPartida(key, silent) {
+  if (!PARTIDAS[key]) return;
+  state.partida = key;
+  saveState();
+  updateUI();
+  if (!silent && panelShouldSpeak()) speakText(`Partida: ${PARTIDAS[key].name}. Se juega por: ${PARTIDAS[key].desc}.`);
+}
+
 const CLAIM_NAMES = { LLENO: 'Cartón Lleno', LINEA: 'Línea', LINEA_SUPERIOR: 'Línea superior', ESQUINAS: '4 esquinas', FIGURA: 'Figura en juego', REGALO: 'Lleno con figura regalada' };
 const INTERNAL_CLAIMS = ['LINEA_SUPERIOR', 'ESQUINAS', 'FIGURA', 'REGALO'];
 function patternGridHTML(key, cls) {
@@ -1217,11 +1242,13 @@ function launchPattern(key) {
   if (!PATTERNS[key]) return;
   if (state.drawnBalls.length > 0 && !confirm(`Ya van ${state.drawnBalls.length} bolas cantadas. Lanzar la ${PATTERNS[key].name} a mitad de la corrida?`)) return;
   state.patternGame = { key, name: PATTERNS[key].name, ts: Date.now() };
+  if (state.partida !== 'FIGURA') setPartida('FIGURA', true);
   saveState(); renderPatternUI(); sendPantallaEvent({ type: 'pattern' });
   if (panelShouldSpeak()) speakText(`Juego interno. ${PATTERNS[key].name}. Las casillas de la figura van regaladas en todos los cartones.`);
 }
 function clearPattern() {
   state.patternGame = null;
+  if (state.partida === 'FIGURA') setPartida('LINEA', true);
   saveState(); renderPatternUI(); sendPantallaEvent({ type: 'pattern' });
 }
 
@@ -1410,7 +1437,7 @@ function validateFolio(src) {
   const fin = computeCorridaFinance();
   const ballCount = state.drawnBalls.length;
   const yaCobrados = (ct) => state.paidClaims.some(p => p.folio === displayFolio && p.claimType === ct);
-  const won = [];
+  let won = [];
   const winnersOf = (ct) => new Set(state.paidClaims.filter(p => p.claimType === ct).map(p => p.folio)).size;
   const addWon = (ct, amount) => {
     if (yaCobrados(ct)) return;
@@ -1425,8 +1452,17 @@ function validateFolio(src) {
   if (checkWinningPattern(matrix, state.drawnBalls, 'ESQUINAS')) addWon('ESQUINAS', fin.premioInterno);
   if (state.patternGame && checkWinningPattern(matrix, state.drawnBalls, 'FIGURA')) addWon('FIGURA', fin.premioInterno);
   if (!hasLleno && checkWinningPattern(matrix, state.drawnBalls, 'LINEA')) addWon('LINEA', fin.premioLinea);
-  const wonAcumulado = hasLleno && ballCount <= state.config.bolaTope && state.acumuladoEnJuego !== false; // el REGALO no aplica al Acumulado (regla v2.6); y solo cae si el juego en proceso lo pone en juego
+  const partidaDef = partidaActual();
+  const enJuego = (ct) => partidaDef.claims.includes(ct);
+  const wonAcumulado = hasLleno && enJuego('LLENO') && ballCount <= state.config.bolaTope && state.acumuladoEnJuego !== false; // el REGALO no aplica al Acumulado (regla v2.6); y solo cae si el juego en proceso lo pone en juego
 
+  const wonFuera = won.filter(w => !enJuego(w.claimType));
+  won = won.filter(w => enJuego(w.claimType));
+  if (won.length === 0 && wonFuera.length > 0) {
+    const yaLista = ['LLENO','REGALO','LINEA_SUPERIOR','ESQUINAS','FIGURA','LINEA'].filter(ct => yaCobrados(ct) && checkWinningPattern(matrix, state.drawnBalls, ct));
+    box.innerHTML = `<span style="color:#b45309">Folio <strong>${displayFolio}</strong> (${CARD_TYPES[foundType].label}) sí completa <strong>${wonFuera.map(w => CLAIM_NAMES[w.claimType] || w.claimType).join(', ')}</strong>, pero en la partida <strong>${partidaDef.name}</strong> ese premio no está en juego. En esta partida se juega por: ${partidaDef.desc}.${yaLista.length ? `<br/>Además, este folio ya cobró en esta corrida: <strong>${yaLista.map(ct => CLAIM_NAMES[ct] || ct).join(', ')}</strong>.` : ''}</span>`;
+    return;
+  }
   if (won.length === 0) {
     const yaTiene = ['LLENO','REGALO','LINEA_SUPERIOR','ESQUINAS','FIGURA','LINEA'].filter(ct => yaCobrados(ct) && checkWinningPattern(matrix, state.drawnBalls, ct));
     box.innerHTML = yaTiene.length
@@ -1435,9 +1471,10 @@ function validateFolio(src) {
     return;
   }
 
+  const cachitoFijoAmount = (partidaDef.cachito && won.some(w => w.claimType === 'LLENO')) ? (state.config.cachitoPremio || 0) / (winnersOf('LLENO') + 1) : 0;
   const acumuladoWinners = hasLleno ? winnersOf('LLENO') + 1 : 0;
   const acumuladoWonAmount = wonAcumulado ? fin.acumuladoVivo / acumuladoWinners : 0;
-  const totalPayout = won.reduce((a, w) => a + w.amount, 0) + acumuladoWonAmount;
+  const totalPayout = won.reduce((a, w) => a + w.amount, 0) + acumuladoWonAmount + cachitoFijoAmount;
   const prizeLabel = won.map(w => CLAIM_NAMES[w.claimType] || w.claimType).join(' + ');
   const mainClaim = won[0].claimType;
 
@@ -1448,6 +1485,7 @@ function validateFolio(src) {
         ? `Premio ${CLAIM_NAMES[w.claimType] || w.claimType}: <strong>${formatMoney(w.fullAmount)}</strong> ÷ ${w.winners} ganadores = <strong>${formatMoney(w.amount)}</strong> para este folio<br/>`
         : `Premio ${CLAIM_NAMES[w.claimType] || w.claimType}: <strong>${formatMoney(w.amount)}</strong><br/>`).join('')}
       ${won.some(w => w.winners > 1) ? `<span style="color:#b45309">Ojo: hay premios ya pagados a otros folios; con este ganador el reparto baja por cartón — ajusta la diferencia con los ganadores anteriores.</span><br/>` : ''}
+      ${cachitoFijoAmount ? `<strong>¡GANÓ EL CACHITO! +${formatMoney(cachitoFijoAmount)}</strong><br/>` : ''}
       ${wonAcumulado ? `<strong>¡GANÓ EL ACUMULADO EN BOLA #${ballCount}! +${formatMoney(acumuladoWonAmount)}</strong>${acumuladoWinners > 1 ? ` (repartido entre ${acumuladoWinners} ganadores del lleno)` : ''}<br/>` : ''}
       Total a pagar: <strong>${formatMoney(totalPayout)}</strong>
       ${expectedCode ? `<br/>Código de verificación esperado: <strong>${expectedCode}</strong> — debe coincidir con el impreso en el cartón de papel.` : ''}
@@ -1461,7 +1499,9 @@ function validateFolio(src) {
     claims: won.map(w => w.claimType),
     totalPayout,
     wonAcumulado,
-    acumuladoAmount: acumuladoWonAmount
+    acumuladoAmount: acumuladoWonAmount,
+    wonCachito: cachitoFijoAmount > 0,
+    cachitoAmount: cachitoFijoAmount
   };
   btnConfirm.classList.remove('hidden');
   // El boleto ganador aparece EN LA PANTALLA del publico (y se canta si no hay pantalla)
@@ -1473,6 +1513,7 @@ function validateFolio(src) {
     prizeLabel,
     total: totalPayout,
     wonAcumulado,
+    wonCachito: cachitoFijoAmount > 0,
     shared: Math.max(0, ...won.map(w => w.winners - 1), acumuladoWinners - 1),
     matrix
   };
@@ -1725,6 +1766,8 @@ function renderPantalla() {
   const fin = computeCorridaFinance();
   const ppz = document.getElementById('pPrizes');
   if (ppz) ppz.innerHTML = prizesStripHTML(fin);
+  const ppart = document.getElementById('pPartida');
+  if (ppart) { const pd = partidaActual(); ppart.innerHTML = `<span>PARTIDA</span><strong>${pd.name.toUpperCase()}</strong><em>Se juega por: ${pd.desc}</em>`; }
   document.getElementById('pCorridaNum').textContent = state.corridaNumber;
   document.getElementById('pCachitoAmount').textContent = formatMoney(fin.acumuladoVivo);
   document.getElementById('pCachitoLimit').textContent = state.acumuladoEnJuego === false ? 'En acumulación en este juego' : `Sale hasta Bola #${state.config.bolaTope}`;
@@ -1740,7 +1783,7 @@ function renderPantalla() {
     const w = state.lastWinner;
     if (w) {
       pw.classList.remove('hidden');
-      pw.innerHTML = `<div class="p-winner-banner">&#127942; ¡CARTÓN GANADOR! FOLIO ${w.label} &mdash; ${(w.prizeLabel || w.prize || '').toUpperCase()} &middot; ${formatMoney(w.total)}${w.wonAcumulado ? ' &middot; ¡INCLUYE EL ACUMULADO!' : ''}${w.shared ? ` &middot; PREMIO COMPARTIDO ENTRE ${w.shared + 1} CARTONES` : ''}</div><div class="p-winner-card">${buildTicketHTML(w.label, w.type, w.matrix)}</div>`;
+      pw.innerHTML = `<div class="p-winner-banner">&#127942; ¡CARTÓN GANADOR! FOLIO ${w.label} &mdash; ${(w.prizeLabel || w.prize || '').toUpperCase()} &middot; ${formatMoney(w.total)}${w.wonAcumulado ? ' &middot; ¡INCLUYE EL ACUMULADO!' : ''}${w.wonCachito ? ' &middot; ¡INCLUYE EL CACHITO!' : ''}${w.shared ? ` &middot; PREMIO COMPARTIDO ENTRE ${w.shared + 1} CARTONES` : ''}</div><div class="p-winner-card">${buildTicketHTML(w.label, w.type, w.matrix)}</div>`;
     } else {
       pw.classList.add('hidden');
       pw.innerHTML = '';
@@ -1765,6 +1808,7 @@ let lastPantallaEventT = 0;
 let pLastBall = -1;
 let pLastWinnerKey = null;
 let pLastPatternKey = null;
+let pLastPartidaKey = null;
 let pAudioUnlocked = false;
 function pantallaAfterState() {
   const last = state.drawnBalls[state.drawnBalls.length - 1];
@@ -1785,6 +1829,11 @@ function pantallaAfterState() {
     speakText(`Juego interno. ${state.patternGame.name}. Las casillas de la figura van regaladas en todos los cartones.`);
   }
   pLastPatternKey = pgk;
+  const pdk = state.partida || 'LINEA';
+  if (pdk !== pLastPartidaKey) {
+    if (pLastPartidaKey !== null) speakText(`Partida: ${partidaActual().name}. Se juega por: ${partidaActual().desc}.`);
+    pLastPartidaKey = pdk;
+  }
 }
 function pantallaSyncFromState() {
   loadState();
@@ -1909,6 +1958,8 @@ document.getElementById('validateFolioInput').addEventListener('keydown', (e) =>
 const tFolioInput = document.getElementById('tValidateFolioInput');
 if (tFolioInput) tFolioInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') validateFolio('taquilla'); });
 document.getElementById('btnConfirmWinner').addEventListener('click', confirmWinner);
+const pSelEl = document.getElementById('partidaSelect');
+if (pSelEl) pSelEl.addEventListener('change', (e) => setPartida(e.target.value));
 const chkAcum = document.getElementById('chkAcumuladoEnJuego');
 if (chkAcum) chkAcum.addEventListener('change', (e) => { state.acumuladoEnJuego = !!e.target.checked; saveState(); updateUI(); });
 const btnFR = document.getElementById('btnFactoryReset');
