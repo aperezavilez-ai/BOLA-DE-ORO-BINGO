@@ -31,8 +31,8 @@
     </div>
 
     <div class="cachito-banner" id="cachitoBanner">
-      <div class="cachito-label">POZO EL CACHITO (TODA JUGADA)</div>
-      <div class="cachito-amount" id="headerCachitoAmount">$1,500.00</div>
+      <div class="cachito-label">EL ACUMULADO</div>
+      <div class="cachito-amount" id="headerCachitoAmount">$0.00</div>
       <div class="cachito-limit" id="headerCachitoLimit">Sale hasta Bola #35</div>
     </div>
   </header>
@@ -83,7 +83,7 @@
           </div>
 
           <div class="info-box">
-            <strong>Regla El Cachito:</strong> Participa automáticamente en esta corrida sin importar el color del cartón. Si cae cartón lleno en la bola tope o antes, el ganador se lleva <strong>Premio Corrida + Pozo El Cachito</strong>.
+            <strong>El Acumulado:</strong> crece con el porcentaje de cada venta de cartones. Si cae cartón lleno en la bola tope o antes, el ganador se lleva <strong>Premio Bingo + El Acumulado</strong>, y el Acumulado vuelve a ceros. <strong>El Cachito</strong> es otro premio: fijo, lo pone administración.
           </div>
 
           <hr />
@@ -136,7 +136,7 @@
               <strong id="kpiBolsa">$0.00</strong>
             </div>
             <div class="kpi">
-              <span>Aporte a Cachito</span>
+              <span>Aporte al Acumulado</span>
               <strong id="kpiAporteCachito">$0.00</strong>
             </div>
           </div>
@@ -144,7 +144,7 @@
           <div class="prize-split">
             <div><span>Premio Línea (<span id="lblPctLinea">20</span>%):</span> <strong id="kpiPremioLinea">$0.00</strong></div>
             <div><span>Premio Cartón Lleno (<span id="lblPctLleno">80</span>%):</span> <strong id="kpiPremioLleno">$0.00</strong></div>
-            <div class="cachito-row"><span>Si cae en Bola &le; <span id="lblBolaTope1">35</span> (Lleno + Cachito):</span> <strong id="kpiTotalConCachito">$1,500.00</strong></div>
+            <div class="cachito-row"><span>Si cae en Bola &le; <span id="lblBolaTope1">35</span> (Lleno + Acumulado):</span> <strong id="kpiTotalConCachito">$0.00</strong></div>
           </div>
 
           <h3>Lotes de Folios Registrados</h3>
@@ -181,7 +181,7 @@
             <div class="form-row">
               <label>Tipo de Premio Reclamado</label>
               <select id="tClaimType">
-                <option value="LLENO">Cartón Lleno (Aplica Cachito si Bola &le; Tope)</option>
+                <option value="LLENO">Cartón Lleno (Aplica Acumulado si Bola &le; Tope)</option>
                 <option value="LINEA">Línea (Horizontal / Vertical / Diagonal)</option>
                 <option value="LINEA_SUPERIOR">Línea Superior</option>
                 <option value="ESQUINAS">4 Esquinas</option>
@@ -243,7 +243,7 @@
           </div>
 
           <div id="cachitoAlertBar" class="cachito-live-status active">
-            CACHITO ACTIVO: Sale hasta la bola #<strong id="cabinaBolaTope">35</strong> (<span id="cabinaCachitoMonto">$1,500.00</span>)
+            ACUMULADO ACTIVO: Sale hasta la bola #<strong id="cabinaBolaTope">35</strong> (<span id="cabinaCachitoMonto">$0.00</span>)
           </div>
 
           <div class="btn-group">
@@ -322,7 +322,7 @@
           <div class="form-row">
             <label>Tipo de Premio Reclamado</label>
             <select id="claimType">
-              <option value="LLENO">Cartón Lleno (Aplica Cachito si Bola &le; Tope)</option>
+              <option value="LLENO">Cartón Lleno (Aplica Acumulado si Bola &le; Tope)</option>
               <option value="LINEA">Línea (Horizontal / Vertical / Diagonal)</option>
               <option value="LINEA_SUPERIOR">Línea Superior</option>
               <option value="ESQUINAS">4 Esquinas</option>
@@ -369,7 +369,7 @@
         <div class="virtual-live-strip">
           <span>Bola Actual: <strong id="virtualCurrentBall">--</strong></span>
           <span>Bolas Cantadas: <strong id="virtualBallCount">0</strong></span>
-          <span>Cachito: <strong id="virtualCachitoInfo">$1,500.00 (Bola &le; 35)</strong></span>
+          <span>Acumulado: <strong id="virtualCachitoInfo">$0.00 (Bola &le; 35)</strong></span>
         </div>
 
         <div id="virtualCardsGrid" class="virtual-cards-grid">
@@ -382,15 +382,15 @@
     <section id="tab-finanzas" class="tab-panel">
       <div class="grid-2">
         <div class="card">
-          <h2>Parámetros de Porcentajes y El Cachito</h2>
+          <h2>Parámetros de Porcentajes, El Acumulado y El Cachito</h2>
           <div class="form-grid-3">
             <div class="form-row">
               <label>% Premios Corrida</label>
               <input type="number" id="cfgPctPremios" value="65" min="10" max="95" />
             </div>
             <div class="form-row">
-              <label>% Aporte Cachito</label>
-              <input type="number" id="cfgPctCachito" value="10" min="0" max="50" />
+              <label>% Aporte al Acumulado</label>
+              <input type="number" id="cfgPctAcumulado" value="10" min="0" max="50" />
             </div>
             <div class="form-row">
               <label>% Casa / Operación</label>
@@ -414,11 +414,11 @@
           </div>
 
           <hr />
-          <h3>Reglas Progresivas de El Cachito</h3>
+          <h3>El Acumulado (progresivo) y El Cachito (fijo)</h3>
           <div class="form-grid-3">
             <div class="form-row">
-              <label>Pozo Inicial ($ MXN)</label>
-              <input type="number" id="cfgCachitoBase" value="0" min="0" />
+              <label>Premio fijo El Cachito ($ MXN, lo pone administración)</label>
+              <input type="number" id="cfgCachitoPremio" value="0" min="0" />
             </div>
             <div class="form-row">
               <label>Bola Tope Actual</label>
@@ -477,7 +477,7 @@
                   <th>Cartones</th>
                   <th>Venta</th>
                   <th>Premios</th>
-                  <th>Cachito</th>
+                  <th>Acumulado</th>
                 </tr>
               </thead>
               <tbody id="historyTableBody">
@@ -568,7 +568,7 @@
         </div>
         <div class="pantalla-head-right">
           <div class="cachito-banner">
-            <div class="cachito-label">POZO EL CACHITO</div>
+            <div class="cachito-label">EL ACUMULADO</div>
             <div class="cachito-amount" id="pCachitoAmount">$0.00</div>
             <div class="cachito-limit" id="pCachitoLimit">Sale hasta Bola #35</div>
           </div>
