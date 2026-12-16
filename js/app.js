@@ -715,6 +715,9 @@ const tombola = {
   animating: false,
   exiting: null,
   exitedBall: null,
+  marked: null,
+  exitAnim: null,
+  onExited: null,
   fanAngle: 0,
   W: 340, H: 340, CX: 170, CY: 165, R: 148, BALL_R: 13.5
 };
@@ -805,11 +808,22 @@ function tombolaStep() {
     if (eb) {
       const px = CX + R + 2, py = CY;
       const dx = px - eb.x, dy = py - eb.y, d = Math.hypot(dx, dy);
-      if (d < 16) { tombola.exiting = null; tombola.exitedBall = eb.n; }
+      if (d < 16) {
+        tombola.exiting = null;
+        tombola.exitAnim = { n: eb.n, t0: performance.now() };
+        eb.x = px; eb.y = py; eb.vx = 0; eb.vy = 0;
+      }
       else { eb.vx += (dx / d) * 0.55; eb.vy += (dy / d) * 0.55; }
     } else {
       tombola.exiting = null;
     }
+  }
+
+  if (tombola.exitAnim && performance.now() - tombola.exitAnim.t0 > 230) {
+    tombola.exitedBall = tombola.exitAnim.n;
+    tombola.exitAnim = null;
+    const cb = tombola.onExited; tombola.onExited = null;
+    if (cb) cb();
   }
 
   // colisiones simples entre bolas (mezcla realista)
@@ -884,6 +898,10 @@ function tombolaStep() {
     const cols = BALL_COLORS[getLetterForNumber(b.n)];
     ctx.save();
     ctx.translate(b.x, b.y);
+    if (tombola.exitAnim && tombola.exitAnim.n === b.n) {
+      const sc = Math.max(0.12, 1 - (performance.now() - tombola.exitAnim.t0) / 230);
+      ctx.scale(sc, sc);
+    }
     ctx.rotate(b.rot);
     const g = ctx.createRadialGradient(-BALL_R * 0.35, -BALL_R * 0.4, BALL_R * 0.15, 0, 0, BALL_R * 1.05);
     g.addColorStop(0, cols[0]); g.addColorStop(0.45, cols[1]); g.addColorStop(0.8, cols[2]); g.addColorStop(1, cols[2]);
@@ -914,6 +932,13 @@ function tombolaStep() {
     ctx.restore();
     ctx.beginPath(); ctx.arc(b.x - BALL_R * 0.36, b.y - BALL_R * 0.42, BALL_R * 0.14, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
+    // anillo dorado pulsante: ESTA es la bola que va a salir, a la vista de todos
+    if (b.n === tombola.marked || b.n === tombola.exiting) {
+      const pulse = 1 + Math.sin(performance.now() / 160) * 0.12;
+      ctx.beginPath(); ctx.arc(b.x, b.y, (BALL_R + 4) * pulse, 0, Math.PI * 2);
+      ctx.lineWidth = 2.5; ctx.strokeStyle = '#f3df94';
+      ctx.shadowColor = 'rgba(233,199,102,0.9)'; ctx.shadowBlur = 12; ctx.stroke(); ctx.shadowBlur = 0;
+    }
   }
 
   // brillos del cristal: resplandor suave + rayas de luz en el borde
@@ -1037,26 +1062,44 @@ function drawNextBall(onDone) {
   const spinMs = Math.round(DRAW_SPIN_MS * (state.speedFactor || 1));
   const travelMs = Math.round(DRAW_TRAVEL_MS * (state.speedFactor || 1));
   tombola.animating = true;
-  tombola.exiting = picked;
+  tombola.marked = picked;
+  tombola.exiting = null;
   tombola.exitedBall = null;
   btn.disabled = true;
   status.textContent = 'La tómbola está girando…';
   tombola.agitation = 3.2;
   sendPantallaEvent({ type: 'draw-start', label, spinMs, travelMs });
 
-  // Fase 1: giro fuerte de la esfera
+  // Fase 1: giro fuerte con la bola ELEGIDA marcada en dorado dentro de la
+  // esfera: el publico la sigue con la vista. Todavia NO sale.
   setTimeout(() => {
-    status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
+    status.textContent = `La bola ${label} va a la salida…`;
     tombola.agitation = 1.6;
+    tombola.exiting = picked;
+    tombola.marked = null;
+    tombola.onExited = startChannel;
+    // Respaldo: si la succion tardara demasiado, la salida se fuerza
+    setTimeout(() => {
+      if (tombola.onExited) {
+        const cb = tombola.onExited; tombola.onExited = null;
+        tombola.exiting = null; tombola.exitAnim = null; tombola.exitedBall = picked;
+        cb();
+      }
+    }, 2600);
+  }, spinMs);
 
-    // Fase 2: la bola recorre el canal completo frente al usuario
+  // Fase 2: SOLO cuando la bola ya entro en la boca de salida, la MISMA
+  // bola aparece en la boca del canal y lo recorre frente al usuario
+  function startChannel() {
+    status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
     const travelDist = Math.max(60, track.clientWidth - 64);
     setBallFace(travel, picked);
     travel.style.opacity = '1';
     const roll = travel.animate([
-      { transform: 'translate(0, 0) rotate(0deg)' },
-      { transform: `translate(${travelDist * 0.35}px, -7px) rotate(300deg)`, offset: 0.35 },
-      { transform: `translate(${travelDist * 0.7}px, 0px) rotate(620deg)`, offset: 0.7 },
+      { transform: 'translate(0, 0) rotate(0deg) scale(0.55)', opacity: '0.35' },
+      { transform: `translate(${travelDist * 0.18}px, -2px) rotate(160deg) scale(1)`, opacity: '1', offset: 0.18 },
+      { transform: `translate(${travelDist * 0.55}px, -6px) rotate(500deg)`, offset: 0.55 },
+      { transform: `translate(${travelDist * 0.82}px, 0px) rotate(740deg)`, offset: 0.82 },
       { transform: `translate(${travelDist}px, -3px) rotate(900deg)` }
     ], { duration: travelMs, easing: 'cubic-bezier(.25,.7,.35,1)' });
 
@@ -1076,7 +1119,7 @@ function drawNextBall(onDone) {
       btn.disabled = autoDraw.mode === 'running';
       if (typeof onDone === 'function') onDone();
     };
-  }, spinMs);
+  }
 }
 
 /* ============ JUEGOS INTERNOS: FIGURAS ============
@@ -1436,6 +1479,7 @@ function nextCorrida() {
   state.drawnBalls = [];
   document.getElementById('currentBall').textContent = '--';
   setBallFace(document.getElementById('podiumBall'), null);
+  tombola.marked = null; tombola.exiting = null; tombola.exitAnim = null; tombola.onExited = null; tombola.exitedBall = null;
   setBallFace(document.getElementById('currentBall'), null);
   const travelReset = document.getElementById('travelBall');
   if (travelReset) travelReset.style.opacity = '0';
@@ -1670,28 +1714,43 @@ function pantallaPlayBall(n) {
   const travel = document.getElementById('pTravelBall');
   const track = document.getElementById('pChannelTrack');
   tombola.animating = true;
-  tombola.exiting = n;
+  tombola.marked = n;
+  tombola.exiting = null;
   tombola.exitedBall = null;
   tombola.agitation = 3.2;
   renderPantalla();
   if (status) status.textContent = 'La tómbola está girando…';
   const speedF = state.speedFactor || 1;
   setTimeout(() => {
-    if (status) status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
+    if (status) status.textContent = `La bola ${label} va a la salida…`;
     tombola.agitation = 1.6;
+    tombola.exiting = n;
+    tombola.marked = null;
+    tombola.onExited = startPantallaChannel;
+    setTimeout(() => {
+      if (tombola.onExited) {
+        const cb = tombola.onExited; tombola.onExited = null;
+        tombola.exiting = null; tombola.exitAnim = null; tombola.exitedBall = n;
+        cb();
+      }
+    }, 2600);
+  }, Math.round(700 * speedF));
+  function startPantallaChannel() {
+    if (status) status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
     if (!track || !travel || typeof travel.animate !== 'function') { finishPantallaPlay(); return; }
     const travelDist = Math.max(60, track.clientWidth - 84);
     setBallFace(travel, n);
     travel.style.opacity = '1';
     const rollDeg = Math.round((travelDist / (2 * Math.PI * 31)) * 360);
     const roll = travel.animate([
-      { transform: 'translate(0, 0) rotate(0deg)' },
-      { transform: `translate(${travelDist * 0.30}px, -6px) rotate(${Math.round(rollDeg * 0.3)}deg)`, offset: 0.3 },
-      { transform: `translate(${travelDist * 0.65}px, 0px) rotate(${Math.round(rollDeg * 0.65)}deg)`, offset: 0.65 },
+      { transform: 'translate(0, 0) rotate(0deg) scale(0.55)', opacity: '0.35' },
+      { transform: `translate(${travelDist * 0.18}px, -2px) rotate(${Math.round(rollDeg * 0.18)}deg) scale(1)`, opacity: '1', offset: 0.18 },
+      { transform: `translate(${travelDist * 0.55}px, -5px) rotate(${Math.round(rollDeg * 0.55)}deg)`, offset: 0.55 },
+      { transform: `translate(${travelDist * 0.82}px, 0px) rotate(${Math.round(rollDeg * 0.82)}deg)`, offset: 0.82 },
       { transform: `translate(${travelDist}px, 0px) rotate(${rollDeg}deg)` }
     ], { duration: Math.round(1300 * speedF), easing: 'cubic-bezier(.25,.7,.35,1)' });
     roll.onfinish = () => { travel.style.opacity = '0'; finishPantallaPlay(); };
-  }, Math.round(700 * speedF));
+  }
   function finishPantallaPlay() {
     tombola.animating = false;
     tombola.agitation = 1;
