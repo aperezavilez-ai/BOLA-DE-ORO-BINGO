@@ -1304,7 +1304,8 @@ function renderVirtualCards() {
   grid.innerHTML = state.virtualCards.map(card => {
     const hasLleno = checkWinningPattern(card.matrix, state.drawnBalls, 'LLENO');
     const hasLinea = checkWinningPattern(card.matrix, state.drawnBalls, 'LINEA');
-    const canClaim = hasLleno || hasLinea;
+    const hasEspecial = checkWinningPattern(card.matrix, state.drawnBalls, 'LINEA_SUPERIOR') || checkWinningPattern(card.matrix, state.drawnBalls, 'ESQUINAS') || (state.patternGame && checkWinningPattern(card.matrix, state.drawnBalls, 'FIGURA'));
+    const canClaim = hasLleno || hasLinea || hasEspecial;
     return `
       <div class="virtual-card-wrapper">
         <div><strong>Folio ${card.folio}</strong> · ${CARD_TYPES[card.type].label}</div>
@@ -1312,7 +1313,7 @@ function renderVirtualCards() {
         <button type="button" class="btn ${canClaim ? 'btn-gold' : 'btn-outline'}"
           ${canClaim ? '' : 'disabled'}
           onclick="claimVirtualBingo('${card.folio}', '${hasLleno ? 'LLENO' : 'LINEA'}')">
-          ${hasLleno ? '¡CANTAR CARTÓN LLENO!' : hasLinea ? '¡CANTAR LÍNEA!' : 'Esperando patrón...'}
+          ${hasLleno ? '¡CANTAR CARTÓN LLENO!' : canClaim ? '¡CANTAR PREMIO!' : 'Esperando patrón...'}
         </button>
       </div>
     `;
@@ -1384,33 +1385,43 @@ function validateFolio(src) {
   }
 
   preview.innerHTML = buildTicketHTML(displayFolio, foundType, matrix);
-  if ((claimType === 'FIGURA' || claimType === 'REGALO') && !state.patternGame) {
-    box.innerHTML = '<span style="color:#b45309">No hay figura lanzada en esta corrida. Lanza una en Cabina (Juego interno) para validar este reclamo.</span>';
-    return;
-  }
-  const isWinner = checkWinningPattern(matrix, state.drawnBalls, claimType);
+  // TODOS LOS PREMIOS A LA VEZ (regla de la sala, 2026-12-16): el carton se
+  // evalua contra cada patron y cobra todos los que completo y aun no cobra:
+  // linea de cualquier linea, linea superior, 4 esquinas, figura y bingo
+  // pueden caer juntos en el mismo carton (superior/esquinas/figura + bingo).
+  // El LLENO absorbe la linea comun y el REGALO (no se duplica el lleno).
   const fin = computeCorridaFinance();
   const ballCount = state.drawnBalls.length;
-  const wonCachito = claimType === 'LLENO' && isWinner && ballCount <= state.config.bolaTope;
+  const yaCobrados = (ct) => state.paidClaims.some(p => p.folio === displayFolio && p.claimType === ct);
+  const won = [];
+  const addWon = (ct, amount) => { if (!yaCobrados(ct)) won.push({ claimType: ct, amount }); };
+  const hasLleno = checkWinningPattern(matrix, state.drawnBalls, 'LLENO');
+  const hasRegalo = !hasLleno && state.patternGame ? checkWinningPattern(matrix, state.drawnBalls, 'REGALO') : false;
+  if (hasLleno) addWon('LLENO', fin.premioLleno);
+  if (hasRegalo) addWon('REGALO', fin.premioInterno);
+  if (checkWinningPattern(matrix, state.drawnBalls, 'LINEA_SUPERIOR')) addWon('LINEA_SUPERIOR', fin.premioInterno);
+  if (checkWinningPattern(matrix, state.drawnBalls, 'ESQUINAS')) addWon('ESQUINAS', fin.premioInterno);
+  if (state.patternGame && checkWinningPattern(matrix, state.drawnBalls, 'FIGURA')) addWon('FIGURA', fin.premioInterno);
+  if (!hasLleno && checkWinningPattern(matrix, state.drawnBalls, 'LINEA')) addWon('LINEA', fin.premioLinea);
+  const wonCachito = hasLleno && ballCount <= state.config.bolaTope; // el REGALO no aplica al Cachito (regla v2.6)
 
-  if (!isWinner) {
-    box.innerHTML = `<span style="color:#b45309">Folio <strong>${displayFolio}</strong> (${CARD_TYPES[foundType].label}) es válido, pero <strong>aún no completa ${claimType}</strong> con las ${ballCount} bolas cantadas.</span>${expectedCode ? `<br/>Código de verificación del cartón impreso debe ser: <strong>${expectedCode}</strong> — compáralo con el papel antes de pagar.` : ''}`;
+  if (won.length === 0) {
+    const yaTiene = ['LLENO','REGALO','LINEA_SUPERIOR','ESQUINAS','FIGURA','LINEA'].filter(ct => yaCobrados(ct) && checkWinningPattern(matrix, state.drawnBalls, ct));
+    box.innerHTML = yaTiene.length
+      ? `<span style="color:#b45309">Folio <strong>${displayFolio}</strong> (${CARD_TYPES[foundType].label}) ya cobró en esta corrida: <strong>${yaTiene.map(ct => CLAIM_NAMES[ct] || ct).join(', ')}</strong>. No completa ningún premio nuevo con las ${ballCount} bolas cantadas.</span>${expectedCode ? `<br/>Código de verificación del cartón impreso debe ser: <strong>${expectedCode}</strong> — compáralo con el papel.` : ''}`
+      : `<span style="color:#b45309">Folio <strong>${displayFolio}</strong> (${CARD_TYPES[foundType].label}) es válido, pero <strong>aún no completa ningún premio</strong> (línea, superior, esquinas, figura o lleno) con las ${ballCount} bolas cantadas.</span>${expectedCode ? `<br/>Código de verificación del cartón impreso debe ser: <strong>${expectedCode}</strong> — compáralo con el papel antes de pagar.` : ''}`;
     return;
   }
 
-  if (state.paidClaims.some(p => p.folio === displayFolio && p.claimType === claimType)) {
-    box.innerHTML = `<span style="color:#b91c1c">ALERTA: El folio <strong>${escHtml(displayFolio)}</strong> ya cobró el premio ${claimType} en esta corrida. No se puede pagar dos veces.</span>`;
-    return;
-  }
-
-  const basePrize = claimType === 'LLENO' ? fin.premioLleno : (INTERNAL_CLAIMS.includes(claimType) ? fin.premioInterno : fin.premioLinea);
   const cachitoWonAmount = wonCachito ? fin.pozoVivoCachito : 0;
-  const totalPayout = basePrize + cachitoWonAmount;
+  const totalPayout = won.reduce((a, w) => a + w.amount, 0) + cachitoWonAmount;
+  const prizeLabel = won.map(w => CLAIM_NAMES[w.claimType] || w.claimType).join(' + ');
+  const mainClaim = won[0].claimType;
 
   box.innerHTML = `
     <div style="color:#047857">
       <strong>¡BINGO VÁLIDO! Folio ${displayFolio}</strong> (${CARD_TYPES[foundType].label})<br/>
-      Premio ${CLAIM_NAMES[claimType] || claimType}: <strong>${formatMoney(basePrize)}</strong><br/>
+      ${won.map(w => `Premio ${CLAIM_NAMES[w.claimType] || w.claimType}: <strong>${formatMoney(w.amount)}</strong><br/>`).join('')}
       ${wonCachito ? `<strong>¡GANÓ EL CACHITO EN BOLA #${ballCount}! +${formatMoney(cachitoWonAmount)}</strong><br/>` : ''}
       Total a pagar: <strong>${formatMoney(totalPayout)}</strong>
       ${expectedCode ? `<br/>Código de verificación esperado: <strong>${expectedCode}</strong> — debe coincidir con el impreso en el cartón de papel.` : ''}
@@ -1420,7 +1431,8 @@ function validateFolio(src) {
   state.pendingWinner = {
     folio: displayFolio,
     type: foundType,
-    claimType,
+    claimType: mainClaim,
+    claims: won.map(w => w.claimType),
     totalPayout,
     wonCachito,
     cachitoAmount: cachitoWonAmount
@@ -1428,11 +1440,11 @@ function validateFolio(src) {
   btnConfirm.classList.remove('hidden');
   // El boleto ganador aparece EN LA PANTALLA del publico (y se canta si no hay pantalla)
   state.lastWinner = {
-    key: `${displayFolio}|${claimType}|${state.corridaNumber}`,
+    key: `${displayFolio}|${state.pendingWinner.claims.join('+')}|${state.corridaNumber}`,
     label: displayFolio,
     type: foundType,
-    prize: claimType,
-    prizeLabel: CLAIM_NAMES[claimType] || claimType,
+    prize: mainClaim,
+    prizeLabel,
     total: totalPayout,
     wonCachito,
     matrix
@@ -1442,7 +1454,7 @@ function validateFolio(src) {
   const bwShow = document.getElementById('btnHideWinner');
   if (bwShow) bwShow.classList.remove('hidden');
   if (panelShouldSpeak()) {
-    speakText(`¡Cartón ganador! Folio ${displayFolio}. Premio de ${CLAIM_NAMES[claimType] || claimType} por ${formatMoney(totalPayout)}.`);
+    speakText(`¡Cartón ganador! Folio ${displayFolio}. Premio de ${prizeLabel} por ${formatMoney(totalPayout)}.`);
   }
 }
 
@@ -1452,7 +1464,7 @@ function confirmWinner() {
   const w = state.pendingWinner;
   state.session.premiosPagados += w.totalPayout;
   state.corridaPremiosPagados += w.totalPayout;
-  state.paidClaims.push({ folio: w.folio, claimType: w.claimType });
+  (w.claims && w.claims.length ? w.claims : [w.claimType]).forEach(ct => state.paidClaims.push({ folio: w.folio, claimType: ct }));
   if (w.wonCachito) {
     state.cachitoWonThisCorrida = true;
     state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 1500;
