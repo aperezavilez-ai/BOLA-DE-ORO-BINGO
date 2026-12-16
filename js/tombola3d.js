@@ -292,7 +292,7 @@
         const nx = (b.x - CX) / LR;
         const ny = -(b.y - CY) / LR;
         const depth = Math.sin(b.n * 12.9898) * 0.38 * Math.max(0, 1 - nx * nx - ny * ny);
-        grp.position.set(nx, ny, depth + Math.sin(performance.now() / 900 + b.n) * 0.02);
+        grp.position.set(machine.position.x + nx, ny, depth + Math.sin(performance.now() / 900 + b.n) * 0.02); // las bolas viven en el espacio de la maquina
         grp.rotation.z = -b.rot;
         if (b.n === tombola.marked || b.n === tombola.exiting) haloTarget = grp;
       }
