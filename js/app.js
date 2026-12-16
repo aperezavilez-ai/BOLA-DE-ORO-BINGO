@@ -20,6 +20,9 @@ const state = {
   config: {
     pctPremios: 65,
     pctCachito: 10,
+    pctAcumulado: 10,
+    acumuladoPool: 0,
+    cachitoPremio: 0,
     pctCasa: 25,
     pctLinea: 20,
     pctLleno: 80,
@@ -54,7 +57,7 @@ const state = {
   bankPackages: [],
   bankSerieTracked: '',
   corridaPremiosPagados: 0,
-  cachitoWonThisCorrida: false,
+  acumuladoWonThisCorrida: false,
   operationMode: 'hybrid'
 };
 
@@ -139,24 +142,25 @@ function computeCorridaFinance() {
   const totalCards = physCards + virtCards;
   const totalIncome = physMoney + virtMoney;
   const bolsaPremios = totalIncome * (state.config.pctPremios / 100);
-  const aporteCachito = totalIncome * (state.config.pctCachito / 100);
+  const aporteAcumulado = totalIncome * (((state.config.pctAcumulado ?? state.config.pctCachito) || 0) / 100);
   const casa = totalIncome * (state.config.pctCasa / 100);
 
   const premioLinea = bolsaPremios * (state.config.pctLinea / 100);
   const premioLleno = bolsaPremios * (state.config.pctLleno / 100);
   const premioInterno = bolsaPremios * ((state.config.pctJuegoInterno || 0) / 100);
-  const pozoVivoCachito = state.config.cachitoPool + aporteCachito;
+  const acumuladoVivo = (state.config.acumuladoPool || 0) + aporteAcumulado;
 
   return {
     totalCards,
     totalIncome,
     bolsaPremios,
-    aporteCachito,
+    aporteAcumulado,
+    cachitoPremio: state.config.cachitoPremio || 0,
     casa,
     premioLinea,
     premioLleno,
     premioInterno,
-    pozoVivoCachito
+    acumuladoVivo
   };
 }
 
@@ -175,6 +179,10 @@ function loadState() {
     const saved = JSON.parse(raw);
     if (saved && typeof saved === 'object') {
       Object.assign(state.config, saved.config || {});
+      if (saved.config && saved.config.pctAcumulado === undefined && typeof saved.config.pctCachito === 'number') state.config.pctAcumulado = saved.config.pctCachito;
+      if (typeof state.config.acumuladoPool !== 'number') state.config.acumuladoPool = 0;
+      if (typeof state.config.cachitoPremio !== 'number') state.config.cachitoPremio = 0;
+      state.acumuladoWonThisCorrida = !!(saved.acumuladoWonThisCorrida ?? saved.cachitoWonThisCorrida);
       Object.assign(state.session, saved.session || {});
       state.corridaNumber = saved.corridaNumber || 1;
       state.selectedType = saved.selectedType || 'ROJO';
@@ -201,13 +209,13 @@ function loadState() {
 function restoreControlsFromState() {
   document.getElementById('corridaNumber').value = state.corridaNumber;
   document.getElementById('cfgPctPremios').value = state.config.pctPremios;
-  document.getElementById('cfgPctCachito').value = state.config.pctCachito;
+  document.getElementById('cfgPctAcumulado').value = (state.config.pctAcumulado ?? state.config.pctCachito ?? 10);
   document.getElementById('cfgPctCasa').value = state.config.pctCasa;
   document.getElementById('cfgPctLinea').value = state.config.pctLinea;
   const cfgPctInternoView = document.getElementById('cfgPctInterno');
   if (cfgPctInternoView) cfgPctInternoView.value = state.config.pctJuegoInterno || 0;
   document.getElementById('cfgPctLleno').value = state.config.pctLleno;
-  document.getElementById('cfgCachitoBase').value = state.config.cachitoPool;
+  document.getElementById('cfgCachitoPremio').value = state.config.cachitoPremio || 0;
   document.getElementById('cfgBolaTope').value = state.config.bolaTope;
   document.getElementById('cfgJuegosSubir').value = state.config.juegosParaSubir;
   const cfgBankSizeEl = document.getElementById('cfgBankSize');
@@ -258,7 +266,7 @@ function updateUI() {
   const fin = computeCorridaFinance();
   const typeObj = CARD_TYPES[state.selectedType];
 
-  document.getElementById('headerCachitoAmount').textContent = formatMoney(fin.pozoVivoCachito);
+  document.getElementById('headerCachitoAmount').textContent = formatMoney(fin.acumuladoVivo);
   document.getElementById('headerCachitoLimit').textContent = `Sale hasta Bola #${state.config.bolaTope}`;
 
   document.getElementById('lblCorridaNum').textContent = state.corridaNumber;
@@ -266,17 +274,17 @@ function updateUI() {
   document.getElementById('kpiCartones').textContent = fin.totalCards;
   document.getElementById('kpiIngreso').textContent = formatMoney(fin.totalIncome);
   document.getElementById('kpiBolsa').textContent = formatMoney(fin.bolsaPremios);
-  document.getElementById('kpiAporteCachito').textContent = formatMoney(fin.aporteCachito);
+  document.getElementById('kpiAporteCachito').textContent = formatMoney(fin.aporteAcumulado);
 
   document.getElementById('lblPctLinea').textContent = state.config.pctLinea;
   document.getElementById('lblPctLleno').textContent = state.config.pctLleno;
   document.getElementById('lblBolaTope1').textContent = state.config.bolaTope;
   document.getElementById('kpiPremioLinea').textContent = formatMoney(fin.premioLinea);
   document.getElementById('kpiPremioLleno').textContent = formatMoney(fin.premioLleno);
-  document.getElementById('kpiTotalConCachito').textContent = formatMoney(fin.premioLleno + fin.pozoVivoCachito);
+  document.getElementById('kpiTotalConCachito').textContent = formatMoney(fin.premioLleno + fin.acumuladoVivo);
 
   document.getElementById('virtualPriceLabel').textContent = `${typeObj.label.split(' ')[1]} $${typeObj.price}`;
-  document.getElementById('virtualCachitoInfo').textContent = `${formatMoney(fin.pozoVivoCachito)} (Bola ≤ ${state.config.bolaTope})`;
+  document.getElementById('virtualCachitoInfo').textContent = `${formatMoney(fin.acumuladoVivo)} (Bola ≤ ${state.config.bolaTope})`;
 
   // Cabina Cachito status
   const ballCount = state.drawnBalls.length;
@@ -285,10 +293,10 @@ function updateUI() {
   const alertBar = document.getElementById('cachitoAlertBar');
   if (ballCount <= state.config.bolaTope) {
     alertBar.className = 'cachito-live-status active';
-    alertBar.innerHTML = `CACHITO ACTIVO: Sale hasta la bola #<strong>${state.config.bolaTope}</strong> (${formatMoney(fin.pozoVivoCachito)})`;
+    alertBar.innerHTML = `ACUMULADO ACTIVO: Sale hasta la bola #<strong>${state.config.bolaTope}</strong> (${formatMoney(fin.acumuladoVivo)})`
   } else {
     alertBar.className = 'cachito-live-status closed';
-    alertBar.innerHTML = `CACHITO CERRADO EN ESTA RONDA (Pasó la bola #${state.config.bolaTope}) · Se juega por el premio de la corrida.`;
+    alertBar.innerHTML = `ACUMULADO CERRADO EN ESTA RONDA (Pasó la bola #${state.config.bolaTope}) · Se juega por el premio de la corrida.`
   }
 
   // Sesión
@@ -1405,7 +1413,7 @@ function validateFolio(src) {
   if (checkWinningPattern(matrix, state.drawnBalls, 'ESQUINAS')) addWon('ESQUINAS', fin.premioInterno);
   if (state.patternGame && checkWinningPattern(matrix, state.drawnBalls, 'FIGURA')) addWon('FIGURA', fin.premioInterno);
   if (!hasLleno && checkWinningPattern(matrix, state.drawnBalls, 'LINEA')) addWon('LINEA', fin.premioLinea);
-  const wonCachito = hasLleno && ballCount <= state.config.bolaTope; // el REGALO no aplica al Cachito (regla v2.6)
+  const wonAcumulado = hasLleno && ballCount <= state.config.bolaTope; // el REGALO no aplica al Acumulado (regla v2.6)
 
   if (won.length === 0) {
     const yaTiene = ['LLENO','REGALO','LINEA_SUPERIOR','ESQUINAS','FIGURA','LINEA'].filter(ct => yaCobrados(ct) && checkWinningPattern(matrix, state.drawnBalls, ct));
@@ -1415,8 +1423,8 @@ function validateFolio(src) {
     return;
   }
 
-  const cachitoWonAmount = wonCachito ? fin.pozoVivoCachito : 0;
-  const totalPayout = won.reduce((a, w) => a + w.amount, 0) + cachitoWonAmount;
+  const acumuladoWonAmount = wonAcumulado ? fin.acumuladoVivo : 0;
+  const totalPayout = won.reduce((a, w) => a + w.amount, 0) + acumuladoWonAmount;
   const prizeLabel = won.map(w => CLAIM_NAMES[w.claimType] || w.claimType).join(' + ');
   const mainClaim = won[0].claimType;
 
@@ -1424,7 +1432,7 @@ function validateFolio(src) {
     <div style="color:#047857">
       <strong>¡BINGO VÁLIDO! Folio ${displayFolio}</strong> (${CARD_TYPES[foundType].label})<br/>
       ${won.map(w => `Premio ${CLAIM_NAMES[w.claimType] || w.claimType}: <strong>${formatMoney(w.amount)}</strong><br/>`).join('')}
-      ${wonCachito ? `<strong>¡GANÓ EL CACHITO EN BOLA #${ballCount}! +${formatMoney(cachitoWonAmount)}</strong><br/>` : ''}
+      ${wonAcumulado ? `<strong>¡GANÓ EL ACUMULADO EN BOLA #${ballCount}! +${formatMoney(acumuladoWonAmount)}</strong><br/>` : ''}
       Total a pagar: <strong>${formatMoney(totalPayout)}</strong>
       ${expectedCode ? `<br/>Código de verificación esperado: <strong>${expectedCode}</strong> — debe coincidir con el impreso en el cartón de papel.` : ''}
     </div>
@@ -1436,8 +1444,8 @@ function validateFolio(src) {
     claimType: mainClaim,
     claims: won.map(w => w.claimType),
     totalPayout,
-    wonCachito,
-    cachitoAmount: cachitoWonAmount
+    wonAcumulado,
+    acumuladoAmount: acumuladoWonAmount
   };
   btnConfirm.classList.remove('hidden');
   // El boleto ganador aparece EN LA PANTALLA del publico (y se canta si no hay pantalla)
@@ -1448,7 +1456,7 @@ function validateFolio(src) {
     prize: mainClaim,
     prizeLabel,
     total: totalPayout,
-    wonCachito,
+    wonAcumulado,
     matrix
   };
   saveState();
@@ -1467,9 +1475,9 @@ function confirmWinner() {
   state.session.premiosPagados += w.totalPayout;
   state.corridaPremiosPagados += w.totalPayout;
   (w.claims && w.claims.length ? w.claims : [w.claimType]).forEach(ct => state.paidClaims.push({ folio: w.folio, claimType: ct }));
-  if (w.wonCachito) {
-    state.cachitoWonThisCorrida = true;
-    state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 0;
+  if (w.wonAcumulado) {
+    state.acumuladoWonThisCorrida = true;
+    state.config.acumuladoPool = 0; // el Acumulado empieza en ceros tras caer
     state.config.bolaTope = state.config.bolaReinicio;
     state.config.juegosSinCaer = 0;
   }
@@ -1496,13 +1504,14 @@ function nextCorrida() {
   state.session.cartonesTotales += fin.totalCards;
   state.session.utilidadCasa += fin.casa;
 
-  // Pozo del Cachito: si cayó en esta corrida, reinicia a la base; si no, acumula.
-  if (state.cachitoWonThisCorrida) {
-    state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 0;
+  // El Acumulado: al cerrar la venta de la corrida se le suma su % de esa
+  // venta; si cayó en esta corrida, vuelve a ceros (regla de Luis, 2026-12-16).
+  if (state.acumuladoWonThisCorrida) {
+    state.config.acumuladoPool = 0;
     state.config.bolaTope = state.config.bolaReinicio;
     state.config.juegosSinCaer = 0;
   } else {
-    state.config.cachitoPool = fin.pozoVivoCachito;
+    state.config.acumuladoPool = fin.acumuladoVivo;
     state.config.juegosSinCaer += 1;
     if (state.config.juegosSinCaer >= state.config.juegosParaSubir) {
       state.config.bolaTope += 1;
@@ -1526,7 +1535,7 @@ function nextCorrida() {
 
   renderHistory();
 
-  state.cachitoWonThisCorrida = false;
+  state.acumuladoWonThisCorrida = false;
   state.corridaPremiosPagados = 0;
   state.paidClaims = [];
   state.corridaNumber += 1;
@@ -1689,7 +1698,8 @@ function prizesStripHTML(fin) {
   const chip = (label, amount) => `<div class="prize-chip"><span>${label}</span><strong>${formatMoney(amount)}</strong></div>`;
   let chips = chip('LÍNEA', fin.premioLinea) + chip('BINGO · CARTÓN LLENO', fin.premioLleno);
   if (state.patternGame) chips += chip('SUPERIOR / ESQUINAS / FIGURA', fin.premioInterno);
-  chips += chip('POZO EL CACHITO', fin.pozoVivoCachito);
+  chips += chip('EL ACUMULADO', fin.acumuladoVivo);
+  if (fin.cachitoPremio > 0) chips += chip('EL CACHITO · FIJO', fin.cachitoPremio);
   return chips;
 }
 
@@ -1699,7 +1709,7 @@ function renderPantalla() {
   const ppz = document.getElementById('pPrizes');
   if (ppz) ppz.innerHTML = prizesStripHTML(fin);
   document.getElementById('pCorridaNum').textContent = state.corridaNumber;
-  document.getElementById('pCachitoAmount').textContent = formatMoney(fin.pozoVivoCachito);
+  document.getElementById('pCachitoAmount').textContent = formatMoney(fin.acumuladoVivo);
   document.getElementById('pCachitoLimit').textContent = `Sale hasta Bola #${state.config.bolaTope}`;
   document.getElementById('pBallCount').textContent = state.drawnBalls.length;
   const last = state.drawnBalls[state.drawnBalls.length - 1];
@@ -1713,7 +1723,7 @@ function renderPantalla() {
     const w = state.lastWinner;
     if (w) {
       pw.classList.remove('hidden');
-      pw.innerHTML = `<div class="p-winner-banner">&#127942; ¡CARTÓN GANADOR! FOLIO ${w.label} &mdash; ${(w.prizeLabel || w.prize || '').toUpperCase()} &middot; ${formatMoney(w.total)}${w.wonCachito ? ' &middot; ¡INCLUYE EL CACHITO!' : ''}</div><div class="p-winner-card">${buildTicketHTML(w.label, w.type, w.matrix)}</div>`;
+      pw.innerHTML = `<div class="p-winner-banner">&#127942; ¡CARTÓN GANADOR! FOLIO ${w.label} &mdash; ${(w.prizeLabel || w.prize || '').toUpperCase()} &middot; ${formatMoney(w.total)}${w.wonAcumulado ? ' &middot; ¡INCLUYE EL ACUMULADO!' : ''}</div><div class="p-winner-card">${buildTicketHTML(w.label, w.type, w.matrix)}</div>`;
     } else {
       pw.classList.add('hidden');
       pw.innerHTML = '';
@@ -1887,12 +1897,12 @@ if (btnFR) btnFR.addEventListener('click', factoryReset);
 
 document.getElementById('btnSaveConfig').addEventListener('click', () => {
   const sumaDistribucion = (parseFloat(document.getElementById('cfgPctPremios').value) || 0)
-    + (parseFloat(document.getElementById('cfgPctCachito').value) || 0)
+    + (parseFloat(document.getElementById('cfgPctAcumulado').value) || 0)
     + (parseFloat(document.getElementById('cfgPctCasa').value) || 0);
   const sumaPremios = (parseFloat(document.getElementById('cfgPctLinea').value) || 0)
     + (parseFloat(document.getElementById('cfgPctLleno').value) || 0);
   if (sumaDistribucion !== 100) {
-    document.getElementById('cfgMsg').textContent = `Error: % Premios + % Cachito + % Casa deben sumar 100 (ahora suman ${sumaDistribucion}). No se guardó nada.`;
+    document.getElementById('cfgMsg').textContent = `Error: % Premios + % Acumulado + % Casa deben sumar 100 (ahora suman ${sumaDistribucion}). No se guardó nada.`;
     return;
   }
   if (sumaPremios !== 100) {
@@ -1900,13 +1910,14 @@ document.getElementById('btnSaveConfig').addEventListener('click', () => {
     return;
   }
   state.config.pctPremios = parseFloat(document.getElementById('cfgPctPremios').value) || 65;
-  state.config.pctCachito = parseFloat(document.getElementById('cfgPctCachito').value) || 10;
+  state.config.pctAcumulado = parseFloat(document.getElementById('cfgPctAcumulado').value) || 0;
+  state.config.pctCachito = state.config.pctAcumulado;
   state.config.pctCasa = parseFloat(document.getElementById('cfgPctCasa').value) || 25;
   state.config.pctLinea = parseFloat(document.getElementById('cfgPctLinea').value) || 20;
   state.config.pctLleno = parseFloat(document.getElementById('cfgPctLleno').value) || 80;
   const cfgPctInternoEl = document.getElementById('cfgPctInterno');
   if (cfgPctInternoEl) state.config.pctJuegoInterno = Math.min(100, Math.max(0, parseFloat(cfgPctInternoEl.value) || 0));
-  state.config.cachitoPool = parseFloat(document.getElementById('cfgCachitoBase').value) || 0;
+  state.config.cachitoPremio = parseFloat(document.getElementById('cfgCachitoPremio').value) || 0;
   state.config.bolaTope = parseInt(document.getElementById('cfgBolaTope').value, 10) || 35;
   state.config.bolaReinicio = state.config.bolaTope;
   state.config.juegosParaSubir = parseInt(document.getElementById('cfgJuegosSubir').value, 10) || 2;
