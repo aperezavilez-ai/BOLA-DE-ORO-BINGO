@@ -96,11 +96,19 @@
       const len = Math.max(0.4, x1 - x0);
       const tube = new THREE.Mesh(
         new THREE.CylinderGeometry(0.145, 0.145, len, 28, 1, true),
-        new THREE.MeshPhysicalMaterial({ color: 0xd6e6f5, transparent: true, opacity: 0.20, roughness: 0.05, metalness: 0, clearcoat: 1, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide })
+        new THREE.MeshPhysicalMaterial({ color: 0xd6e6f5, transparent: true, opacity: 0.26, roughness: 0.05, metalness: 0, clearcoat: 1, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide })
       );
       tube.rotation.z = Math.PI / 2;
       tube.position.set(x0 + len / 2, 0, 0);
       railGroup.add(tube);
+      // Raya de luz sobre el tubo: asi se lee como cristal, no como capsula
+      const streak = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.018, 0.018, len * 0.96, 8),
+        new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.38 })
+      );
+      streak.rotation.z = Math.PI / 2;
+      streak.position.set(x0 + len / 2, 0.105, 0.055);
+      railGroup.add(streak);
       for (const cx of [x0 + 0.03, x1 - 0.03]) {
         const collar = new THREE.Mesh(new THREE.TorusGeometry(0.148, 0.024, 14, 36), gold);
         collar.rotation.y = Math.PI / 2;
@@ -125,7 +133,7 @@
       machine.position.x = -hw + 1.45;
       buildRail(hw);
       if (chEl) chEl.classList.add('track-3d');
-      canvas2d.style.display = 'none';
+      canvas2d.style.visibility = 'hidden'; // invisible pero CONSERVA su caja: la camara no se colapsa ni la escena se derrama
       return true;
     }
 
