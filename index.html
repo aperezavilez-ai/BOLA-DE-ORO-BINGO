@@ -254,7 +254,16 @@
             </select>
             <p class="auto-status" id="partidaStatus"></p>
           </div>
-          <label class="check-row"><input type="checkbox" id="chkAcumuladoEnJuego" checked /> El Acumulado está en juego en esta corrida (cae con el cartón lleno en la bola tope)</label>
+          <div class="auth-grid">
+            <div class="auth-box">
+              <button type="button" class="btn btn-outline full-width" id="btnAuthAcumulado">Autorizar El Acumulado</button>
+              <p class="auto-status" id="acumuladoAuthStatus"></p>
+            </div>
+            <div class="auth-box">
+              <button type="button" class="btn btn-outline full-width" id="btnAuthCachito">Autorizar El Cachito</button>
+              <p class="auto-status" id="cachitoAuthStatus"></p>
+            </div>
+          </div>
           <div id="cachitoAlertBar" class="cachito-live-status active">
             ACUMULADO ACTIVO: Sale hasta la bola #<strong id="cabinaBolaTope">35</strong> (<span id="cabinaCachitoMonto">$0.00</span>)
           </div>

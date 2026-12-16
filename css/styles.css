@@ -826,3 +826,8 @@ body.pantalla-mode {
 .pantalla-partida span { font-size: 12px; letter-spacing: .22em; color: #c8b273; font-weight: 700; }
 .pantalla-partida strong { font-family: Cinzel, serif; font-size: 30px; color: #f3d27a; }
 .pantalla-partida em { font-style: normal; font-size: 15px; color: #e7e2d0; }
+
+/* Botones de autorizacion de El Acumulado y El Cachito (Cabina) */
+.auth-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0; }
+.auth-box { border: 1px solid var(--border, #26314d); border-radius: 12px; padding: 10px; background: rgba(255,255,255,.02); }
+.auth-box .auto-status { margin-top: 8px; }
