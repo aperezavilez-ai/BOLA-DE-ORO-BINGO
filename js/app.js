@@ -292,6 +292,10 @@ function updateUI() {
     const st = document.getElementById('acumuladoAuthStatus');
     if (st) st.textContent = state.acumuladoActivo ? `ACTIVO · bola secreta #${state.acumuladoBolaSecreta} (solo admin) · cae una sola vez y vuelve a ceros.` : 'No activo: el Acumulado solo crece.';
   }
+  const cAmt = document.getElementById('cachitoAmountCabina');
+  if (cAmt && document.activeElement !== cAmt) cAmt.value = state.config.cachitoPremio || 0;
+  const cCfg = document.getElementById('cfgCachitoPremio');
+  if (cCfg && document.activeElement !== cCfg) cCfg.value = state.config.cachitoPremio || 0;
   const bCac = document.getElementById('btnAuthCachito');
   if (bCac && !IS_PANTALLA) {
     bCac.textContent = state.cachitoActivo ? 'Desactivar El Cachito' : 'Autorizar El Cachito';
@@ -1375,6 +1379,26 @@ function sortearBolaSecretaAcumulado() {
   return min + Math.floor(Math.random() * (max - min + 1));
 }
 function sortearIntervaloCachito() { return 3 + Math.floor(Math.random() * 2); } // 3 o 4 partidas
+function resetCachitoCycle() {
+  // Al actualizar la cantidad, El Cachito se suelta de nuevo: ciclo nuevo
+  state.cachitoTope = 45;
+  state.cachitoJuegos = 0;
+  state.cachitoIntervalo = sortearIntervaloCachito();
+  if (!(state.config.cachitoPremio > 0)) state.cachitoActivo = false;
+}
+function saveCachitoAmount() {
+  const inp = document.getElementById('cachitoAmountCabina');
+  const val = Math.max(0, parseFloat(inp ? inp.value : '') || 0);
+  const cambio = val !== (state.config.cachitoPremio || 0);
+  state.config.cachitoPremio = val;
+  if (cambio) resetCachitoCycle();
+  const cfgInp = document.getElementById('cfgCachitoPremio');
+  if (cfgInp) cfgInp.value = val;
+  saveState();
+  updateUI();
+  const stc = document.getElementById('cachitoAuthStatus');
+  if (stc) stc.textContent = `Cantidad guardada: ${formatMoney(val)}.${cambio ? ' Ciclo nuevo: ventana desde la bola 40, tope en la bola 45.' : ''} Autorízalo con el botón cuando quieras ponerlo en juego.`;
+}
 function toggleAcumulado() {
   state.acumuladoActivo = !state.acumuladoActivo;
   state.acumuladoBolaSecreta = state.acumuladoActivo ? sortearBolaSecretaAcumulado() : null;
@@ -2227,6 +2251,8 @@ const btnAuthAcu = document.getElementById('btnAuthAcumulado');
 if (btnAuthAcu) btnAuthAcu.addEventListener('click', toggleAcumulado);
 const btnAuthCac = document.getElementById('btnAuthCachito');
 if (btnAuthCac) btnAuthCac.addEventListener('click', toggleCachito);
+const btnSaveCachAmt = document.getElementById('btnSaveCachitoAmount');
+if (btnSaveCachAmt) btnSaveCachAmt.addEventListener('click', saveCachitoAmount);
 const btnRS = document.getElementById('btnResetSession');
 if (btnRS) btnRS.addEventListener('click', resetSession);
 const btnFR = document.getElementById('btnFactoryReset');
@@ -2257,13 +2283,7 @@ document.getElementById('btnSaveConfig').addEventListener('click', () => {
   const cachitoAnterior = state.config.cachitoPremio || 0;
   state.config.cachitoPremio = parseFloat(document.getElementById('cfgCachitoPremio').value) || 0;
   const cachitoCambio = state.config.cachitoPremio !== cachitoAnterior;
-  if (cachitoCambio) {
-    // Al actualizar la cantidad, El Cachito se suelta de nuevo: ciclo nuevo
-    state.cachitoTope = 45;
-    state.cachitoJuegos = 0;
-    state.cachitoIntervalo = sortearIntervaloCachito();
-    if (!(state.config.cachitoPremio > 0)) state.cachitoActivo = false;
-  }
+  if (cachitoCambio) resetCachitoCycle();
   state.config.bolaTope = parseInt(document.getElementById('cfgBolaTope').value, 10) || 35;
   state.config.bolaReinicio = state.config.bolaTope;
   state.config.juegosParaSubir = parseInt(document.getElementById('cfgJuegosSubir').value, 10) || 2;
