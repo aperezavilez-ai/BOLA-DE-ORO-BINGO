@@ -820,3 +820,9 @@ body.pantalla-mode {
 /* Interruptor del Acumulado en juego (Cabina) */
 .check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #d8c690; margin: 8px 0 2px; cursor: pointer; }
 .check-row input { width: 17px; height: 17px; accent-color: #c9a227; }
+
+/* La partida en juego, en grande en la pantalla del publico */
+.pantalla-partida { display: flex; align-items: baseline; gap: 16px; justify-content: center; margin: 10px 0 2px; padding: 10px 18px; border: 1px solid rgba(233,199,102,.5); border-radius: 14px; background: linear-gradient(180deg, #16213c, #0d1526); }
+.pantalla-partida span { font-size: 12px; letter-spacing: .22em; color: #c8b273; font-weight: 700; }
+.pantalla-partida strong { font-family: Cinzel, serif; font-size: 30px; color: #f3d27a; }
+.pantalla-partida em { font-style: normal; font-size: 15px; color: #e7e2d0; }
