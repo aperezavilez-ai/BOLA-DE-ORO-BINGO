@@ -834,3 +834,9 @@ body.pantalla-mode {
 
 /* Vendedores */
 .seller-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--border, #26314d); }
+
+/* Sin flechas de scroll en los campos numericos (cantidad, folios, parametros):
+   el navegador las dibuja en los input type=number y ensucian el recuadro */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
