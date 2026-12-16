@@ -759,3 +759,34 @@ body.pantalla-mode {
   border-color: #59648c;
   box-shadow: 0 10px 18px rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(233, 199, 102, 0.65), inset 0 -3px 6px rgba(0, 0, 0, 0.5);
 }
+
+/* =====================================================================
+   REALISMO v2.8 — el tubo como cristal ahumado con banda de luz, aros
+   con rosca metalica y brillos de esfera en pedestal y canal.
+   ===================================================================== */
+.channel-track {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.10) 16%, rgba(255, 255, 255, 0) 34%),
+    linear-gradient(180deg, rgba(205, 225, 245, 0.20), rgba(150, 175, 205, 0.07) 45%, rgba(8, 12, 22, 0.30) 82%, rgba(0, 0, 0, 0.45));
+  box-shadow:
+    inset 0 12px 16px rgba(255, 255, 255, 0.22),
+    inset 0 -16px 20px rgba(0, 0, 0, 0.50),
+    inset 0 -4px 6px rgba(255, 255, 255, 0.08),
+    0 14px 24px rgba(0, 0, 0, 0.5);
+}
+.channel-track::before, .channel-track::after {
+  width: 18px;
+  background: repeating-linear-gradient(90deg, #8a6d1f 0 3px, #e9c766 3px 6px, #fff3b0 6px 7px, #6e5514 7px 10px);
+}
+.podium-ball { position: relative; }
+.podium-ball::before, .travel-ball::before {
+  content: ''; position: absolute; top: 11%; left: 15%; width: 36%; height: 23%;
+  border-radius: 50%; transform: rotate(-24deg); pointer-events: none;
+  background: radial-gradient(ellipse, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%);
+}
+.podium-ball::after {
+  content: ''; position: absolute; bottom: -14px; left: 6%; right: 6%; height: 15px;
+  border-radius: 50%; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0) 70%);
+}
+.tombola-stage { box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.55), 0 18px 36px rgba(0, 0, 0, 0.45); }
