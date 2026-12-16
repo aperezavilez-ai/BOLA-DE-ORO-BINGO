@@ -106,7 +106,10 @@
 
           <div class="form-row">
             <label>Vendedor / Taquilla</label>
-            <input type="text" id="vendorName" value="Taquilla Principal" />
+            <select id="vendorSelect">
+              <option value="">Taquilla Principal (venta directa, se cobra ahora)</option>
+            </select>
+            <p class="auto-status">Si eliges un vendedor dado de alta, el rango se le ENTREGA en consignaci&oacute;n: no cuenta como venta hasta que liquide lo que s&iacute; vendi&oacute;.</p>
           </div>
 
           <div class="preview-calc" id="rangePreview">
@@ -167,6 +170,70 @@
           </div>
         </div>
       </div>
+        <div class="card" style="margin-top:1.25rem">
+          <h2>Vendedores</h2>
+          <p class="muted">Da de alta a tus vendedores para poder entregarles folios en consignaci&oacute;n y liquidar por nombre.</p>
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label>Nombre del vendedor</label>
+              <input type="text" id="sellerName" placeholder="Ej. Juan P&eacute;rez" />
+            </div>
+            <div class="form-row">
+              <label>Tel&eacute;fono (opcional)</label>
+              <input type="text" id="sellerPhone" placeholder="Ej. 669 000 0000" />
+            </div>
+          </div>
+          <button type="button" class="btn btn-gold" id="btnAddSeller">+ Dar de alta vendedor</button>
+          <p id="sellerMsg" class="status-msg"></p>
+          <div id="sellersList"></div>
+        </div>
+
+        <div class="card" style="margin-top:1.25rem">
+          <h2>Entregas a Vendedores (Consignaci&oacute;n)</h2>
+          <p class="muted">Los folios entregados <strong>NO cuentan como vendidos</strong>. Al liquidar, solo entran como venta los folios que el vendedor s&iacute; vendi&oacute;; los dem&aacute;s se devuelven, no entran al sorteo y no pueden cobrar premio.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Vendedor</th>
+                  <th>Color</th>
+                  <th>Rango entregado</th>
+                  <th>Cartones</th>
+                  <th>Vendidos</th>
+                  <th>Estado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="consignmentsTableBody">
+                <tr><td colspan="7" class="empty">Sin entregas en esta corrida.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div id="liqPanel" class="hidden">
+            <h3>Liquidar entrega: <span id="liqTitle"></span></h3>
+            <div class="form-grid-3">
+              <div class="form-row">
+                <label>Folio vendido inicial</label>
+                <input type="number" id="liqSoldStart" />
+              </div>
+              <div class="form-row">
+                <label>Folio vendido final</label>
+                <input type="number" id="liqSoldEnd" />
+              </div>
+              <div class="form-row">
+                <label>&nbsp;</label>
+                <button type="button" class="btn btn-outline full-width" id="btnAddSoldRange">+ Registrar venta</button>
+              </div>
+            </div>
+            <div id="liqSoldList"></div>
+            <p id="liqMsg" class="status-msg"></p>
+            <div class="btn-group">
+              <button type="button" class="btn btn-gold" id="btnCloseConsignment">Cerrar liquidaci&oacute;n y devolver el resto</button>
+              <button type="button" class="btn btn-outline" id="btnCancelLiq">Cancelar</button>
+            </div>
+          </div>
+        </div>
+
         <div class="card" style="margin-top:1.25rem">
           <h2>Verificador de Cartón Ganador</h2>
           <p class="muted">Ingresa el folio del cartón cantado: si es ganador, <strong>sale en grande en la pantalla del público al momento</strong>, con su premio, y aquí mismo confirmas el pago sin salir de la venta.</p>
