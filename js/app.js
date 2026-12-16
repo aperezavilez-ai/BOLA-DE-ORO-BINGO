@@ -67,6 +67,9 @@ const state = {
   cachitoJuegos: 0,
   cachitoIntervalo: 4,
   cachitoWonThisCorrida: false,
+  sellers: [],
+  consignments: [],
+  liqConsignmentId: null,
   operationMode: 'hybrid'
 };
 
@@ -201,6 +204,8 @@ function loadState() {
       state.cachitoJuegos = saved.cachitoJuegos || 0;
       state.cachitoIntervalo = saved.cachitoIntervalo || 4;
       state.cachitoWonThisCorrida = false;
+      state.sellers = Array.isArray(saved.sellers) ? saved.sellers : [];
+      state.consignments = Array.isArray(saved.consignments) ? saved.consignments : [];
       Object.assign(state.session, saved.session || {});
       state.corridaNumber = saved.corridaNumber || 1;
       state.selectedType = saved.selectedType || 'ROJO';
@@ -353,6 +358,10 @@ function updateUI() {
   if (sCach) sCach.textContent = formatMoney(state.config.cachitoPremio || 0);
 
   renderLotsTable();
+  renderSellers();
+  renderVendorOptions();
+  renderConsignments();
+  renderLiqPanel();
   renderMasterBoard();
   renderVirtualCards();
   saveState();
@@ -387,7 +396,9 @@ function registerPhysicalRange() {
   const serie = document.getElementById('folioSerie').value.trim().toUpperCase();
   const start = parseInt(document.getElementById('folioStart').value, 10);
   const end = parseInt(document.getElementById('folioEnd').value, 10);
-  const vendor = document.getElementById('vendorName').value.trim() || 'Taquilla';
+  const vsel = document.getElementById('vendorSelect');
+  const seller = state.sellers.find(x => x.id === parseInt(vsel ? vsel.value : '', 10) && x.active) || null;
+  const vendor = seller ? seller.name : 'Taquilla Principal';
   const typeObj = CARD_TYPES[state.selectedType];
 
   if (!start || !end || end < start) {
@@ -404,10 +415,22 @@ function registerPhysicalRange() {
     return;
   }
 
-  // Verificar traslape en misma serie
-  const overlap = state.physicalLots.some(l => l.serie === serie && !(end < l.start || start > l.end));
+  // Verificar traslape en misma serie (lotes vendidos y entregas abiertas)
+  const overlap = state.physicalLots.some(l => l.serie === serie && !(end < l.start || start > l.end))
+    || state.consignments.some(c => c.status === 'EN_PODER' && c.serie === serie && !(end < c.start || start > c.end));
   if (overlap) {
-    msg.textContent = 'Error: Ese rango de folios se traslapa con otro lote ya registrado.';
+    msg.textContent = 'Error: Ese rango de folios se traslapa con otro lote vendido o con una entrega abierta a un vendedor.';
+    return;
+  }
+
+  if (seller) {
+    // ENTREGA EN CONSIGNACION: no es venta todavia; entra al liquidar
+    state.consignments.push({ id: Date.now(), sellerId: seller.id, sellerName: seller.name, serie, type: state.selectedType, start, end, cards, soldRanges: [], status: 'EN_PODER', returned: 0, soldCards: 0 });
+    document.getElementById('folioStart').value = end + 1;
+    document.getElementById('folioEnd').value = end + 20;
+    msg.textContent = `Entrega en consignación a ${seller.name}: ${serie}${String(start).padStart(4, '0')} al ${serie}${String(end).padStart(4, '0')} (${cards} cartones). NO cuenta como venta hasta que liquide.`;
+    updateRangePreview();
+    updateUI();
     return;
   }
 
@@ -429,6 +452,112 @@ function registerPhysicalRange() {
   document.getElementById('folioEnd').value = end + 20;
   msg.textContent = `Lote registrado: ${serie}${String(start).padStart(4, '0')} al ${serie}${String(end).padStart(4, '0')} (${formatMoney(amount)}).`;
   updateRangePreview();
+  updateUI();
+}
+
+/* ================= VENDEDORES Y CONSIGNACION =================
+   Regla de Luis (2026-12-16): el folio entregado a un vendedor NO es venta.
+   Solo entra como vendido lo que el vendedor liquida; el resto se devuelve
+   y no entra al sorteo ni puede cobrar premio. */
+function addSeller() {
+  const nameEl = document.getElementById('sellerName');
+  const phoneEl = document.getElementById('sellerPhone');
+  const msg = document.getElementById('sellerMsg');
+  const name = (nameEl.value || '').trim();
+  if (!name) { msg.textContent = 'Escribe el nombre del vendedor.'; return; }
+  if (state.sellers.some(x => x.name.toLowerCase() === name.toLowerCase())) { msg.textContent = 'Ese vendedor ya está dado de alta.'; return; }
+  state.sellers.push({ id: Date.now(), name, phone: (phoneEl.value || '').trim(), active: true });
+  nameEl.value = ''; phoneEl.value = '';
+  msg.textContent = `Vendedor dado de alta: ${name}. Ya puedes entregarle folios desde el formulario de rangos.`;
+  saveState();
+  updateUI();
+}
+window.toggleSellerActive = function (id) {
+  const sv = state.sellers.find(x => x.id === id);
+  if (sv) { sv.active = !sv.active; saveState(); updateUI(); }
+};
+function renderSellers() {
+  const box = document.getElementById('sellersList');
+  if (!box) return;
+  if (!state.sellers.length) { box.innerHTML = '<p class="muted">Aún no hay vendedores dados de alta.</p>'; return; }
+  box.innerHTML = state.sellers.map(x => `<div class="seller-row"><span><strong>${escHtml(x.name)}</strong>${x.phone ? ` · ${escHtml(x.phone)}` : ''} · ${x.active ? 'Activo' : 'De baja'}</span><button type="button" class="btn btn-outline" onclick="toggleSellerActive(${x.id})">${x.active ? 'Dar de baja' : 'Reactivar'}</button></div>`).join('');
+}
+function renderVendorOptions() {
+  const sel = document.getElementById('vendorSelect');
+  if (!sel) return;
+  const cur = sel.value;
+  sel.innerHTML = '<option value="">Taquilla Principal (venta directa, se cobra ahora)</option>' +
+    state.sellers.filter(x => x.active).map(x => `<option value="${x.id}">${escHtml(x.name)} (entrega en consignación)</option>`).join('');
+  sel.value = cur;
+}
+function soldCardsOf(c) { return (c.soldRanges || []).reduce((a, r) => a + (r.end - r.start + 1), 0); }
+function renderConsignments() {
+  const tbody = document.getElementById('consignmentsTableBody');
+  if (!tbody) return;
+  if (!state.consignments.length) { tbody.innerHTML = '<tr><td colspan="7" class="empty">Sin entregas en esta corrida.</td></tr>'; return; }
+  tbody.innerHTML = state.consignments.map(c => `
+    <tr>
+      <td>${escHtml(c.sellerName)}</td>
+      <td>${CARD_TYPES[c.type].label}</td>
+      <td>${escHtml(c.serie)}${String(c.start).padStart(4, '0')} - ${escHtml(c.serie)}${String(c.end).padStart(4, '0')}</td>
+      <td>${c.cards}</td>
+      <td>${c.status === 'LIQUIDADO' ? c.soldCards : soldCardsOf(c)}</td>
+      <td>${c.status === 'LIQUIDADO' ? `Liquidado · devueltos ${c.returned}` : 'En poder del vendedor'}</td>
+      <td>${c.status === 'EN_PODER' && !state.salesLocked ? `<button type="button" class="btn btn-gold" onclick="selectConsignment(${c.id})">Liquidar</button>` : ''}</td>
+    </tr>`).join('');
+}
+window.selectConsignment = function (id) {
+  state.liqConsignmentId = id;
+  renderLiqPanel();
+};
+window.removeSoldRange = function (idx) {
+  const c = state.consignments.find(x => x.id === state.liqConsignmentId);
+  if (c) { c.soldRanges.splice(idx, 1); saveState(); renderLiqPanel(); renderConsignments(); }
+};
+function renderLiqPanel() {
+  const panel = document.getElementById('liqPanel');
+  if (!panel) return;
+  const c = state.consignments.find(x => x.id === state.liqConsignmentId && x.status === 'EN_PODER');
+  if (!c) { panel.classList.add('hidden'); return; }
+  panel.classList.remove('hidden');
+  document.getElementById('liqTitle').textContent = `${c.sellerName} · ${CARD_TYPES[c.type].label} · ${c.serie}${String(c.start).padStart(4, '0')} al ${c.serie}${String(c.end).padStart(4, '0')}`;
+  const vendidos = soldCardsOf(c);
+  document.getElementById('liqSoldList').innerHTML =
+    (c.soldRanges.length ? c.soldRanges.map((r, i) => `<div class="seller-row"><span>Vendido: ${c.serie}${String(r.start).padStart(4, '0')} al ${c.serie}${String(r.end).padStart(4, '0')} (${r.end - r.start + 1} cartones)</span><button type="button" class="btn btn-outline" onclick="removeSoldRange(${i})">Quitar</button></div>`).join('') : '<p class="muted">Aún no registras folios vendidos de esta entrega.</p>') +
+    `<p class="auto-status">Vendidos: ${vendidos} de ${c.cards} · Se devolverán ${c.cards - vendidos} al cerrar la liquidación.</p>`;
+}
+function addSoldRange() {
+  const msg = document.getElementById('liqMsg');
+  const c = state.consignments.find(x => x.id === state.liqConsignmentId && x.status === 'EN_PODER');
+  if (!c) return;
+  const start = parseInt(document.getElementById('liqSoldStart').value, 10);
+  const end = parseInt(document.getElementById('liqSoldEnd').value, 10);
+  if (!start || !end || end < start) { msg.textContent = 'Verifica el rango vendido.'; return; }
+  if (start < c.start || end > c.end) { msg.textContent = `Ese rango no está dentro de lo entregado (${c.start} al ${c.end}).`; return; }
+  if (c.soldRanges.some(r => !(end < r.start || start > r.end))) { msg.textContent = 'Ese rango se traslapa con otra venta ya registrada de esta entrega.'; return; }
+  if (state.physicalLots.some(l => l.serie === c.serie && !(end < l.start || start > l.end))) { msg.textContent = 'Ese rango se traslapa con un lote ya vendido en taquilla.'; return; }
+  c.soldRanges.push({ start, end });
+  c.soldRanges.sort((a, b) => a.start - b.start);
+  msg.textContent = 'Venta registrada dentro de la entrega.';
+  saveState();
+  renderLiqPanel();
+  renderConsignments();
+}
+function closeConsignment() {
+  const c = state.consignments.find(x => x.id === state.liqConsignmentId && x.status === 'EN_PODER');
+  if (!c) return;
+  const typeObj = CARD_TYPES[c.type];
+  const perCard = typeObj.price / typeObj.cardsPerUnit;
+  c.soldRanges.forEach((r, i) => {
+    const cards = r.end - r.start + 1;
+    state.physicalLots.push({ id: Date.now() + i + 1, vendor: c.sellerName, type: c.type, serie: c.serie, start: r.start, end: r.end, cards, amount: cards * perCard });
+  });
+  c.soldCards = soldCardsOf(c);
+  c.returned = c.cards - c.soldCards;
+  c.status = 'LIQUIDADO';
+  state.liqConsignmentId = null;
+  document.getElementById('taquillaMsg').textContent = `Liquidación cerrada de ${c.sellerName}: ${c.soldCards} vendidos (entraron a la corrida) y ${c.returned} devueltos (no entraron).`;
+  saveState();
   updateUI();
 }
 
@@ -1622,6 +1751,8 @@ function resetSession() {
   state.patternGame = null;
   state.lastWinner = null;
   state.pendingWinner = null;
+  state.consignments = [];
+  state.liqConsignmentId = null;
   state.corridaPremiosPagados = 0;
   state.acumuladoWonThisCorrida = false;
   state.config.acumuladoPool = 0;
@@ -1686,6 +1817,13 @@ function nextCorrida() {
   });
 
   renderHistory();
+
+  // Entregas que quedaron sin liquidar al cerrar la corrida: se cierran como
+  // devueltas (sus folios no entraron; la venta ya se cerro con su aviso).
+  state.consignments.forEach(c => {
+    if (c.status === 'EN_PODER') { c.soldCards = soldCardsOf(c); c.returned = c.cards - c.soldCards; c.status = 'LIQUIDADO'; }
+  });
+  state.liqConsignmentId = null;
 
   // El Cachito: si no cayo, su tope sube 1 bola cada 3 o 4 partidas (regla de Luis)
   if (!state.cachitoWonThisCorrida && (state.config.cachitoPremio || 0) > 0) {
@@ -2053,7 +2191,17 @@ document.querySelectorAll('.color-option').forEach(btn => {
 document.getElementById('folioStart').addEventListener('input', updateRangePreview);
 document.getElementById('folioEnd').addEventListener('input', updateRangePreview);
 document.getElementById('btnAddRange').addEventListener('click', registerPhysicalRange);
+const btnAddSellerEl = document.getElementById('btnAddSeller');
+if (btnAddSellerEl) btnAddSellerEl.addEventListener('click', addSeller);
+const btnAddSoldEl = document.getElementById('btnAddSoldRange');
+if (btnAddSoldEl) btnAddSoldEl.addEventListener('click', addSoldRange);
+const btnCloseConsEl = document.getElementById('btnCloseConsignment');
+if (btnCloseConsEl) btnCloseConsEl.addEventListener('click', closeConsignment);
+const btnCancelLiqEl = document.getElementById('btnCancelLiq');
+if (btnCancelLiqEl) btnCancelLiqEl.addEventListener('click', () => { state.liqConsignmentId = null; renderLiqPanel(); });
 document.getElementById('btnLockSales').addEventListener('click', () => {
+  const pendientes = state.consignments.filter(c => c.status === 'EN_PODER');
+  if (pendientes.length && !confirm(`Hay ${pendientes.length} entrega(s) sin liquidar (${pendientes.map(c => c.sellerName).join(', ')}). Esos folios NO cuentan como vendidos y NO podrán cobrar premio. ¿Cerrar la venta de todos modos?`)) return;
   state.salesLocked = true;
   document.getElementById('taquillaMsg').textContent = 'Venta cerrada. Pasa a Cabina y Sorteo.';
   document.getElementById('cabinaStatusText').textContent = 'Venta cerrada · Listo para iniciar sorteo.';
