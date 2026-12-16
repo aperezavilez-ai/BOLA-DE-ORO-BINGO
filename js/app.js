@@ -833,14 +833,24 @@ function tombolaStep() {
   ctx.clearRect(0, 0, tombola.W, tombola.H);
   // esfera de cristal
   const glass = ctx.createRadialGradient(CX - 50, CY - 60, 30, CX, CY, R + 6);
-  glass.addColorStop(0, 'rgba(255,255,255,0.95)');
-  glass.addColorStop(0.75, 'rgba(244,242,236,0.55)');
-  glass.addColorStop(1, 'rgba(214,208,192,0.65)');
+  glass.addColorStop(0, 'rgba(235,242,255,0.10)');
+  glass.addColorStop(0.55, 'rgba(215,228,248,0.05)');
+  glass.addColorStop(0.85, 'rgba(170,190,220,0.10)');
+  glass.addColorStop(1, 'rgba(140,160,195,0.18)');
   ctx.beginPath(); ctx.arc(CX, CY, R + 4, 0, Math.PI * 2);
   ctx.fillStyle = glass; ctx.fill();
-  ctx.lineWidth = 3; ctx.strokeStyle = '#b8912a'; ctx.stroke();
-  ctx.lineWidth = 1; ctx.strokeStyle = '#d4d0c4';
-  ctx.beginPath(); ctx.arc(CX, CY, R + 9, 0, Math.PI * 2); ctx.stroke();
+  ctx.save();
+  ctx.beginPath(); ctx.arc(CX, CY, R + 4, 0, Math.PI * 2); ctx.clip();
+  const depth = ctx.createLinearGradient(0, CY + R * 0.35, 0, CY + R + 6);
+  depth.addColorStop(0, 'rgba(0,0,0,0)'); depth.addColorStop(1, 'rgba(0,0,0,0.28)');
+  ctx.fillStyle = depth; ctx.fillRect(CX - R - 6, CY + R * 0.35, (R + 6) * 2, R);
+  ctx.restore();
+  const rim = ctx.createLinearGradient(0, CY - R, 0, CY + R);
+  rim.addColorStop(0, '#f3df94'); rim.addColorStop(0.45, '#c9a227'); rim.addColorStop(0.55, '#8a6d1f'); rim.addColorStop(1, '#e9c766');
+  ctx.lineWidth = 7; ctx.strokeStyle = rim;
+  ctx.beginPath(); ctx.arc(CX, CY, R + 5, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+  ctx.beginPath(); ctx.arc(CX, CY, R + 10, 0, Math.PI * 2); ctx.stroke();
 
   // ventilador del soplador (fondo de la esfera, detras de las bolas)
   const fanX = CX, fanY = CY + R * 0.70, fanR = R * 0.30;
@@ -866,38 +876,52 @@ function tombolaStep() {
     // sombra suave bajo cada bola
     ctx.beginPath();
     ctx.ellipse(b.x + 2, b.y + BALL_R * 0.78, BALL_R * 0.85, BALL_R * 0.34, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(60,55,40,0.10)'; ctx.fill();
+    ctx.fillStyle = 'rgba(10,10,20,0.18)'; ctx.fill();
     const cols = BALL_COLORS[getLetterForNumber(b.n)];
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.rotate(b.rot);
-    const g = ctx.createRadialGradient(-4, -5, 2, 0, 0, BALL_R);
-    g.addColorStop(0, cols[0]); g.addColorStop(0.55, cols[1]); g.addColorStop(1, cols[2]);
+    const g = ctx.createRadialGradient(-BALL_R * 0.35, -BALL_R * 0.4, BALL_R * 0.15, 0, 0, BALL_R * 1.05);
+    g.addColorStop(0, cols[0]); g.addColorStop(0.45, cols[1]); g.addColorStop(0.8, cols[2]); g.addColorStop(1, cols[2]);
     ctx.beginPath(); ctx.arc(0, 0, BALL_R, 0, Math.PI * 2);
     ctx.fillStyle = g; ctx.fill();
-    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.stroke();
-    // brillo fijo de la bola (no gira con el numero)
-    ctx.beginPath(); ctx.arc(-BALL_R * 0.34, -BALL_R * 0.38, BALL_R * 0.30, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fill();
-    // circulo blanco central con el numero (gira con la bola: rueda de verdad)
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.stroke();
+    // disco blanco central con volumen (gira con la bola: rueda de verdad)
+    const disc = ctx.createRadialGradient(-BALL_R * 0.2, -BALL_R * 0.25, 1, 0, 0, BALL_R * 0.62);
+    disc.addColorStop(0, '#ffffff'); disc.addColorStop(0.75, '#eef0f3'); disc.addColorStop(1, '#c6ccd4');
     ctx.beginPath(); ctx.arc(0, 0, BALL_R * 0.62, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffffff'; ctx.fill();
-    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.stroke();
-    ctx.fillStyle = '#1f2937';
-    ctx.font = `bold ${Math.max(9, BALL_R * 0.72)}px Segoe UI, sans-serif`;
+    ctx.fillStyle = disc; ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.stroke();
+    ctx.fillStyle = '#111827';
+    ctx.font = `800 ${Math.max(9, BALL_R * 0.74)}px 'Segoe UI', Arial, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(b.n), 0, 0.5);
     ctx.restore();
+    // brillo especular FIJO (la luz no gira con la bola)
+    ctx.beginPath(); ctx.arc(b.x - BALL_R * 0.30, b.y - BALL_R * 0.34, BALL_R * 0.30, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.20)'; ctx.fill();
+    ctx.beginPath(); ctx.arc(b.x - BALL_R * 0.36, b.y - BALL_R * 0.42, BALL_R * 0.14, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.fill();
   }
 
-  // brillo del cristal
-  ctx.beginPath();
-  ctx.ellipse(CX - 52, CY - 78, 58, 30, -0.6, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fill();
-  // puerto de salida (lado derecho)
+  // brillos del cristal: resplandor suave + rayas de luz en el borde
+  const shine = ctx.createRadialGradient(CX - 56, CY - 82, 6, CX - 56, CY - 82, 95);
+  shine.addColorStop(0, 'rgba(255,255,255,0.34)'); shine.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.beginPath(); ctx.arc(CX - 56, CY - 82, 95, 0, Math.PI * 2);
+  ctx.fillStyle = shine; ctx.fill();
+  ctx.beginPath(); ctx.arc(CX, CY, R - 3, -2.42, -1.62);
+  ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(CX, CY, R - 3, 0.55, 1.05);
+  ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,0.10)'; ctx.stroke();
+  // puerto de salida metalico con boca oscura
+  const portG = ctx.createRadialGradient(CX + R - 2, CY - 4, 2, CX + R + 2, CY, 16);
+  portG.addColorStop(0, '#f8fafc'); portG.addColorStop(0.6, '#9aa3ad'); portG.addColorStop(1, '#4b5563');
   ctx.beginPath(); ctx.arc(CX + R + 2, CY, 15, 0, Math.PI * 2);
-  ctx.fillStyle = '#f7f3e3'; ctx.fill();
-  ctx.lineWidth = 2; ctx.strokeStyle = '#b8912a'; ctx.stroke();
+  ctx.fillStyle = portG; ctx.fill();
+  ctx.lineWidth = 2.5; ctx.strokeStyle = '#8a6d1f'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(CX + R + 2, CY, 8.5, 0, Math.PI * 2);
+  ctx.fillStyle = '#101318'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.stroke();
 }
 
 const pantallaChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('bolaDeOroPantalla') : null;
