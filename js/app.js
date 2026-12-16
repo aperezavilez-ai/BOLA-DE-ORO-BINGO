@@ -1411,7 +1411,12 @@ function validateFolio(src) {
   const ballCount = state.drawnBalls.length;
   const yaCobrados = (ct) => state.paidClaims.some(p => p.folio === displayFolio && p.claimType === ct);
   const won = [];
-  const addWon = (ct, amount) => { if (!yaCobrados(ct)) won.push({ claimType: ct, amount }); };
+  const winnersOf = (ct) => new Set(state.paidClaims.filter(p => p.claimType === ct).map(p => p.folio)).size;
+  const addWon = (ct, amount) => {
+    if (yaCobrados(ct)) return;
+    const n = winnersOf(ct) + 1; // este folio mas los que ya ganaron el mismo premio
+    won.push({ claimType: ct, amount: amount / n, fullAmount: amount, winners: n });
+  };
   const hasLleno = checkWinningPattern(matrix, state.drawnBalls, 'LLENO');
   const hasRegalo = !hasLleno && state.patternGame ? checkWinningPattern(matrix, state.drawnBalls, 'REGALO') : false;
   if (hasLleno) addWon('LLENO', fin.premioLleno);
@@ -1430,7 +1435,8 @@ function validateFolio(src) {
     return;
   }
 
-  const acumuladoWonAmount = wonAcumulado ? fin.acumuladoVivo : 0;
+  const acumuladoWinners = hasLleno ? winnersOf('LLENO') + 1 : 0;
+  const acumuladoWonAmount = wonAcumulado ? fin.acumuladoVivo / acumuladoWinners : 0;
   const totalPayout = won.reduce((a, w) => a + w.amount, 0) + acumuladoWonAmount;
   const prizeLabel = won.map(w => CLAIM_NAMES[w.claimType] || w.claimType).join(' + ');
   const mainClaim = won[0].claimType;
@@ -1438,8 +1444,11 @@ function validateFolio(src) {
   box.innerHTML = `
     <div style="color:#047857">
       <strong>¡BINGO VÁLIDO! Folio ${displayFolio}</strong> (${CARD_TYPES[foundType].label})<br/>
-      ${won.map(w => `Premio ${CLAIM_NAMES[w.claimType] || w.claimType}: <strong>${formatMoney(w.amount)}</strong><br/>`).join('')}
-      ${wonAcumulado ? `<strong>¡GANÓ EL ACUMULADO EN BOLA #${ballCount}! +${formatMoney(acumuladoWonAmount)}</strong><br/>` : ''}
+      ${won.map(w => w.winners > 1
+        ? `Premio ${CLAIM_NAMES[w.claimType] || w.claimType}: <strong>${formatMoney(w.fullAmount)}</strong> ÷ ${w.winners} ganadores = <strong>${formatMoney(w.amount)}</strong> para este folio<br/>`
+        : `Premio ${CLAIM_NAMES[w.claimType] || w.claimType}: <strong>${formatMoney(w.amount)}</strong><br/>`).join('')}
+      ${won.some(w => w.winners > 1) ? `<span style="color:#b45309">Ojo: hay premios ya pagados a otros folios; con este ganador el reparto baja por cartón — ajusta la diferencia con los ganadores anteriores.</span><br/>` : ''}
+      ${wonAcumulado ? `<strong>¡GANÓ EL ACUMULADO EN BOLA #${ballCount}! +${formatMoney(acumuladoWonAmount)}</strong>${acumuladoWinners > 1 ? ` (repartido entre ${acumuladoWinners} ganadores del lleno)` : ''}<br/>` : ''}
       Total a pagar: <strong>${formatMoney(totalPayout)}</strong>
       ${expectedCode ? `<br/>Código de verificación esperado: <strong>${expectedCode}</strong> — debe coincidir con el impreso en el cartón de papel.` : ''}
     </div>
@@ -1464,6 +1473,7 @@ function validateFolio(src) {
     prizeLabel,
     total: totalPayout,
     wonAcumulado,
+    shared: Math.max(0, ...won.map(w => w.winners - 1), acumuladoWinners - 1),
     matrix
   };
   saveState();
@@ -1730,7 +1740,7 @@ function renderPantalla() {
     const w = state.lastWinner;
     if (w) {
       pw.classList.remove('hidden');
-      pw.innerHTML = `<div class="p-winner-banner">&#127942; ¡CARTÓN GANADOR! FOLIO ${w.label} &mdash; ${(w.prizeLabel || w.prize || '').toUpperCase()} &middot; ${formatMoney(w.total)}${w.wonAcumulado ? ' &middot; ¡INCLUYE EL ACUMULADO!' : ''}</div><div class="p-winner-card">${buildTicketHTML(w.label, w.type, w.matrix)}</div>`;
+      pw.innerHTML = `<div class="p-winner-banner">&#127942; ¡CARTÓN GANADOR! FOLIO ${w.label} &mdash; ${(w.prizeLabel || w.prize || '').toUpperCase()} &middot; ${formatMoney(w.total)}${w.wonAcumulado ? ' &middot; ¡INCLUYE EL ACUMULADO!' : ''}${w.shared ? ` &middot; PREMIO COMPARTIDO ENTRE ${w.shared + 1} CARTONES` : ''}</div><div class="p-winner-card">${buildTicketHTML(w.label, w.type, w.matrix)}</div>`;
     } else {
       pw.classList.add('hidden');
       pw.innerHTML = '';
