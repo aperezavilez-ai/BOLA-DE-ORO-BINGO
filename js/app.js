@@ -776,7 +776,9 @@ function tryEnable3D() {
     });
     if (handle) {
       tombola.use3D = true;
-      canvas2d.style.display = 'none';
+      // El canvas 2D lo oculta la propia escena al medirse (fit): si se
+      // oculta aqui, la escena nunca puede medir su tamano y el riel
+      // no se construye (ese era el fallo de la v3.2).
     } else if (!window.__tombola3DError) {
       window.__tombola3DError = 'WebGL no disponible en este navegador';
     }
