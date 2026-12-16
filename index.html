@@ -251,6 +251,7 @@
             <button type="button" class="btn btn-outline" id="btnNextCorrida">Finalizar y Nueva Corrida</button>
             <button type="button" class="btn btn-outline" id="btnPantalla">Conectar a Pantalla (solo la tómbola)</button>
           </div>
+          <div class="prizes-strip" id="prizesNow"></div>
           <div class="auto-draw-bar">
             <button type="button" class="btn btn-emerald btn-lg" id="btnAutoStart">Iniciar Sorteo Automático</button>
             <button type="button" class="btn btn-outline btn-lg" id="btnAutoStop" disabled>Pausar</button>
@@ -417,7 +418,7 @@
           <div class="form-grid-3">
             <div class="form-row">
               <label>Pozo Inicial ($ MXN)</label>
-              <input type="number" id="cfgCachitoBase" value="1500" min="0" />
+              <input type="number" id="cfgCachitoBase" value="0" min="0" />
             </div>
             <div class="form-row">
               <label>Bola Tope Actual</label>
@@ -489,7 +490,12 @@
           </div>
         </div>
       </div>
-    </section>
+              <div class="card danger-zone">
+            <h3>Arranque en ceros</h3>
+            <p class="muted">Borra TODOS los datos guardados en este navegador (ventas, corridas, pozos e historial de prueba) y deja el sistema como recién instalado, en ceros. La configuración de porcentajes también vuelve a sus valores de fábrica. Úsalo una sola vez, antes de la primera corrida real.</p>
+            <button type="button" class="btn btn-outline full-width" id="btnFactoryReset">Reiniciar todo a ceros</button>
+          </div>
+        </section>
 
 
     <!-- TAB 5: BANCO DE CARTONES -->
@@ -563,7 +569,7 @@
         <div class="pantalla-head-right">
           <div class="cachito-banner">
             <div class="cachito-label">POZO EL CACHITO</div>
-            <div class="cachito-amount" id="pCachitoAmount">$1,500.00</div>
+            <div class="cachito-amount" id="pCachitoAmount">$0.00</div>
             <div class="cachito-limit" id="pCachitoLimit">Sale hasta Bola #35</div>
           </div>
           <button type="button" class="btn btn-gold" id="btnSoundOn">&#128266; Activar sonido de esta pantalla</button>
@@ -595,6 +601,7 @@
         </div>
       </div>
 
+      <div class="prizes-strip prizes-strip-tv" id="pPrizes"></div>
       <div class="pantalla-winner hidden" id="pWinner"></div>
       <div class="pantalla-pattern hidden" id="pPattern"></div>
 

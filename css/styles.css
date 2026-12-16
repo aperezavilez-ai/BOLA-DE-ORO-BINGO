@@ -805,3 +805,14 @@ body.pantalla-mode {
 /* Con la 3D activa, el riel es el tubo de cristal de la escena: el del DOM se apaga */
 .channel-track.track-3d { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
 .channel-track.track-3d::before, .channel-track.track-3d::after { display: none; }
+
+/* Franja de premios en juego (panel y pantalla): salen de los % sobre lo vendido */
+.prizes-strip { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 4px; }
+.prize-chip { flex: 1 1 150px; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: linear-gradient(180deg, #16213c, #0d1526); border: 1px solid rgba(233,199,102,.45); border-radius: 12px; padding: 9px 14px; }
+.prize-chip span { font-size: 11px; letter-spacing: .14em; color: #c8b273; font-weight: 700; }
+.prize-chip strong { font-family: Cinzel, serif; font-size: 19px; color: #f3d27a; }
+.prizes-strip-tv { margin: 14px 0 2px; }
+.prizes-strip-tv .prize-chip { padding: 13px 20px; }
+.prizes-strip-tv .prize-chip span { font-size: 13px; }
+.prizes-strip-tv .prize-chip strong { font-size: 27px; }
+.danger-zone { border-color: rgba(220,38,38,.5); margin-top: 16px; }
