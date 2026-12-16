@@ -427,12 +427,8 @@
           </div>
 
           <hr />
-          <h3>El Acumulado (progresivo) y El Cachito (fijo)</h3>
-          <div class="form-grid-3">
-            <div class="form-row">
-              <label>Premio fijo El Cachito ($ MXN, lo pone administración)</label>
-              <input type="number" id="cfgCachitoPremio" value="0" min="0" />
-            </div>
+          <h3>El Acumulado (progresivo)</h3>
+          <div class="form-grid-2">
             <div class="form-row">
               <label>Bola Tope Actual</label>
               <input type="number" id="cfgBolaTope" value="35" min="24" max="75" />
@@ -440,6 +436,14 @@
             <div class="form-row">
               <label>Subir 1 bola cada (juegos)</label>
               <input type="number" id="cfgJuegosSubir" value="2" min="1" max="20" />
+            </div>
+          </div>
+          <div class="cachito-config">
+            <h3>EL CACHITO &mdash; PREMIO FIJO</h3>
+            <p>Este premio lo pone administraci&oacute;n: escribe aqu&iacute; la cantidad. Se lo lleva el cart&oacute;n lleno en la partida <strong>Cachito</strong>.</p>
+            <div class="form-row">
+              <label>Cantidad del premio El Cachito ($ MXN)</label>
+              <input type="number" id="cfgCachitoPremio" value="0" min="0" />
             </div>
           </div>
           <hr />
@@ -478,6 +482,14 @@
               <span>Utilidad Neta Casa</span>
               <strong id="sesUtilidadCasa">$0.00</strong>
             </div>
+            <div class="kpi highlight-gold">
+              <span>El Acumulado (fondo)</span>
+              <strong id="sesAcumuladoFondo">$0.00</strong>
+            </div>
+            <div class="kpi highlight-gold">
+              <span>El Cachito (premio fijo)</span>
+              <strong id="sesCachitoFijo">$0.00</strong>
+            </div>
           </div>
 
           <h3>Historial de Corridas</h3>
@@ -500,6 +512,7 @@
           </div>
           <div class="btn-group">
             <button type="button" class="btn btn-outline" id="btnExportCSV">Exportar Corte CSV</button>
+            <button type="button" class="btn btn-danger" id="btnResetSession">Borrar historial y empezar desde cero</button>
           </div>
         </div>
       </div>
