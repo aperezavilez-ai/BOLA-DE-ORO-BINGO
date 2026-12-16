@@ -816,3 +816,7 @@ body.pantalla-mode {
 .prizes-strip-tv .prize-chip span { font-size: 13px; }
 .prizes-strip-tv .prize-chip strong { font-size: 27px; }
 .danger-zone { border-color: rgba(220,38,38,.5); margin-top: 16px; }
+
+/* Interruptor del Acumulado en juego (Cabina) */
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #d8c690; margin: 8px 0 2px; cursor: pointer; }
+.check-row input { width: 17px; height: 17px; accent-color: #c9a227; }
