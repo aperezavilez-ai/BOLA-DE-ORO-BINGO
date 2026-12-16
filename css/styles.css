@@ -801,3 +801,7 @@ body.pantalla-mode {
   padding: 0.18rem 0.55rem; pointer-events: none;
 }
 .scene-badge.on { color: #0d3a22; background: linear-gradient(180deg, #8bf0b6, #3ecf72); border-color: #8bf0b6; }
+
+/* Con la 3D activa, el riel es el tubo de cristal de la escena: el del DOM se apaga */
+.channel-track.track-3d { background: transparent !important; border-color: transparent !important; box-shadow: none !important; }
+.channel-track.track-3d::before, .channel-track.track-3d::after { display: none; }

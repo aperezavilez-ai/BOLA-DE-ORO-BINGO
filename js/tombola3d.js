@@ -77,12 +77,57 @@
     } catch (e) { return false; }
     if (!renderer) return false;
 
-    const size = canvas2d.clientWidth || 300;
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1) * 1.5);
-    renderer.setSize(size, size);
-    renderer.domElement.style.width = size + 'px';
-    renderer.domElement.style.height = size + 'px';
+    renderer.setSize(300, 300);
+    renderer.domElement.style.position = 'absolute';
+    renderer.domElement.style.left = '0';
+    renderer.domElement.style.top = '0';
+    renderer.domElement.style.zIndex = '4';
+    renderer.domElement.style.pointerEvents = 'none';
     canvas2d.parentNode.insertBefore(renderer.domElement, canvas2d.nextSibling);
+    let fitted = false;
+    let railStartX = 0, railEndX = 0, railGroup = null;
+    function buildRail(hw) {
+      if (railGroup) scene.remove(railGroup);
+      railGroup = new THREE.Group();
+      const x0 = machine.position.x + R + 0.10;
+      const x1 = hw - 0.28;
+      railStartX = x0; railEndX = x1;
+      const len = Math.max(0.4, x1 - x0);
+      const tube = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.145, 0.145, len, 28, 1, true),
+        new THREE.MeshPhysicalMaterial({ color: 0xd6e6f5, transparent: true, opacity: 0.20, roughness: 0.05, metalness: 0, clearcoat: 1, envMapIntensity: 1.5, depthWrite: false, side: THREE.DoubleSide })
+      );
+      tube.rotation.z = Math.PI / 2;
+      tube.position.set(x0 + len / 2, 0, 0);
+      railGroup.add(tube);
+      for (const cx of [x0 + 0.03, x1 - 0.03]) {
+        const collar = new THREE.Mesh(new THREE.TorusGeometry(0.148, 0.024, 14, 36), gold);
+        collar.rotation.y = Math.PI / 2;
+        collar.position.set(cx, 0, 0);
+        railGroup.add(collar);
+      }
+      scene.add(railGroup);
+    }
+    function fit() {
+      const w2 = canvas2d.clientWidth;
+      const chEl = hooks.channelEl;
+      const wCh = chEl ? chEl.clientWidth : 0;
+      if (!w2) return false;
+      const W = w2 + wCh + 26;
+      const H = canvas2d.clientHeight || w2;
+      renderer.setSize(W, H);
+      renderer.domElement.style.width = W + 'px';
+      renderer.domElement.style.height = H + 'px';
+      camera.aspect = W / H;
+      camera.updateProjectionMatrix();
+      const hw = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.position.z * camera.aspect;
+      machine.position.x = -hw + 1.45;
+      buildRail(hw);
+      if (chEl) chEl.classList.add('track-3d');
+      canvas2d.style.display = 'none';
+      return true;
+    }
 
     const scene = new THREE.Scene();
     scene.environment = studioEnv(THREE, renderer);
@@ -214,8 +259,15 @@
 
     const BALL_R3 = 13.5 / 148;
     let raf = null;
+    let travelAnim = null;
+    function playTravel(n, ms, onDone) {
+      const grp = ballGroup(n);
+      travelAnim = { grp, n, t0: performance.now(), ms: Math.max(300, ms || 1300), onDone, dockedAt: null };
+      return true;
+    }
     function frame() {
       raf = requestAnimationFrame(frame);
+      if (!fitted) fitted = fit();
       const { CX, CY, R: LR } = tombola;
       // La jaula gira despacio, como la mueve la manivela
       cage.rotation.y += 0.0016 * (tombola.agitation || 1);
@@ -236,6 +288,24 @@
         grp.rotation.z = -b.rot;
         if (b.n === tombola.marked || b.n === tombola.exiting) haloTarget = grp;
       }
+      if (travelAnim) {
+        const ta = travelAnim;
+        const k = Math.min(1, (performance.now() - ta.t0) / ta.ms);
+        const ease = 1 - Math.pow(1 - k, 2);
+        const x = railStartX + (railEndX - railStartX) * ease;
+        ta.grp.visible = true;
+        ta.grp.scale.setScalar(BALL_R3 * 1.02);
+        ta.grp.position.set(x, Math.abs(Math.sin(k * Math.PI * 3)) * 0.022 * (1 - k), 0);
+        ta.grp.rotation.z = -(x - railStartX) / BALL_R3;
+        if (k >= 1) {
+          if (!ta.dockedAt) ta.dockedAt = performance.now();
+          else if (performance.now() - ta.dockedAt > 260) {
+            ta.grp.visible = false;
+            travelAnim = null;
+            if (ta.onDone) ta.onDone();
+          }
+        }
+      }
       if (haloTarget) {
         halo.visible = true;
         halo.position.copy(haloTarget.position);
@@ -247,12 +317,16 @@
       renderer.render(scene, camera);
     }
     frame();
-    return { canvas: renderer.domElement, stop() { if (raf) cancelAnimationFrame(raf); } };
+    return { canvas: renderer.domElement, playTravel, stop() { if (raf) cancelAnimationFrame(raf); } };
   }
 
+  let activeHandle = null;
   loadThree()
     .then((THREE) => {
-      window.Tombola3D = { attach: (c, t, h) => attach(THREE, c, t, h) };
+      window.Tombola3D = {
+        attach: (c, t, h) => { activeHandle = attach(THREE, c, t, h); return activeHandle; },
+        playTravel: (n, ms, cb) => (activeHandle && activeHandle.playTravel ? activeHandle.playTravel(n, ms, cb) : false)
+      };
       window.dispatchEvent(new Event('tombola3d-ready'));
     })
     .catch((err) => {
