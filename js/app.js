@@ -759,6 +759,12 @@ function tombolaInit() {
   tryEnable3D();
 }
 
+function updateSceneBadge() {
+  document.querySelectorAll('.scene-badge').forEach(b => {
+    if (tombola.use3D) { b.textContent = 'JAULA 3D'; b.classList.add('on'); b.title = 'Escena 3D activa'; }
+    else if (window.__tombola3DError) { b.textContent = '2D'; b.title = 'La 3D no cargo: ' + window.__tombola3DError; }
+  });
+}
 function tryEnable3D() {
   if (tombola.use3D || !window.Tombola3D) return;
   const canvas2d = document.getElementById(IS_PANTALLA ? 'pTombolaCanvas' : 'tombolaCanvas');
@@ -770,10 +776,16 @@ function tryEnable3D() {
     if (handle) {
       tombola.use3D = true;
       canvas2d.style.display = 'none';
+    } else if (!window.__tombola3DError) {
+      window.__tombola3DError = 'WebGL no disponible en este navegador';
     }
-  } catch (e) { /* sin 3D: se queda el canvas 2D */ }
+  } catch (e) {
+    window.__tombola3DError = 'Error 3D: ' + (e && e.message ? e.message : e);
+  }
+  updateSceneBadge();
 }
 window.addEventListener('tombola3d-ready', tryEnable3D);
+window.addEventListener('tombola3d-failed', updateSceneBadge);
 
 function tombolaStep() {
   const ctx = tombola.ctx;
