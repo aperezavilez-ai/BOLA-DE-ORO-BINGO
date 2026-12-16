@@ -713,3 +713,49 @@ body.pantalla-mode {
 .pattern-grid-lg .pattern-cell { border-radius: 6px; border-width: 2px; }
 .pantalla-pattern { text-align: center; margin: 0.8rem auto; padding: 1rem; max-width: 520px; background: linear-gradient(180deg, rgba(23, 30, 54, 0.92), rgba(13, 17, 33, 0.94)); border: 1px solid rgba(233, 199, 102, 0.4); border-radius: 16px; }
 .p-pattern-note { color: #f0d98c; font-size: 1.05rem; letter-spacing: 0.4px; }
+
+/* =====================================================================
+   REALISMO v2.7 — fuera el look de diapositiva: tubo de cristal de
+   verdad, bolas con brillo de esfera y dorados con volumen.
+   ===================================================================== */
+.channel-track {
+  background: linear-gradient(180deg,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(255, 255, 255, 0.07) 42%,
+    rgba(120, 145, 180, 0.10) 68%,
+    rgba(0, 0, 0, 0.38) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  box-shadow:
+    inset 0 12px 16px rgba(255, 255, 255, 0.20),
+    inset 0 -14px 18px rgba(0, 0, 0, 0.42),
+    inset 0 -3px 5px rgba(255, 255, 255, 0.10),
+    0 12px 22px rgba(0, 0, 0, 0.45);
+}
+.channel-track::before, .channel-track::after {
+  width: 16px;
+  background: linear-gradient(90deg, #6e5514, #e9c766 30%, #fff3b0 50%, #c9a227 72%, #6e5514);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.5), inset 0 0 3px rgba(0, 0, 0, 0.4);
+}
+.ball-B { background: radial-gradient(circle at 32% 26%, rgba(255,255,255,0.95) 0 12%, rgba(255,255,255,0) 42%), radial-gradient(circle at 50% 45%, #93c5fd, #2563eb 58%, #1e3a8a) !important; }
+.ball-I { background: radial-gradient(circle at 32% 26%, rgba(255,255,255,0.95) 0 12%, rgba(255,255,255,0) 42%), radial-gradient(circle at 50% 45%, #fca5a5, #dc2626 58%, #7f1d1d) !important; }
+.ball-N { background: radial-gradient(circle at 32% 26%, rgba(255,255,255,0.95) 0 12%, rgba(255,255,255,0) 42%), radial-gradient(circle at 50% 45%, #ffffff, #e8ecf1 58%, #7d8ea3) !important; }
+.ball-G { background: radial-gradient(circle at 32% 26%, rgba(255,255,255,0.95) 0 12%, rgba(255,255,255,0) 42%), radial-gradient(circle at 50% 45%, #86efac, #16a34a 58%, #14532d) !important; }
+.ball-O { background: radial-gradient(circle at 32% 26%, rgba(255,255,255,0.95) 0 12%, rgba(255,255,255,0) 42%), radial-gradient(circle at 50% 45%, #d8b4fe, #7c3aed 58%, #4c1d95) !important; }
+.ball-circle {
+  background: radial-gradient(circle at 38% 30%, #ffffff, #eef0f3 62%, #c9cfd8);
+  box-shadow: inset 0 -2px 4px rgba(0, 0, 0, 0.20), inset 0 2px 3px rgba(255, 255, 255, 0.9), 0 1px 3px rgba(0, 0, 0, 0.30);
+}
+.podium-ball {
+  background: radial-gradient(circle at 32% 26%, #fffbe8, #f7dc7d 34%, #d4af37 62%, #8a6d1f);
+  border-color: #6e5514;
+  box-shadow: inset 0 -10px 18px rgba(90, 66, 8, 0.45), inset 0 6px 10px rgba(255, 255, 255, 0.55), 0 10px 22px rgba(0, 0, 0, 0.5);
+}
+.travel-ball {
+  background: radial-gradient(circle at 32% 26%, #fffbe8, #f7dc7d 34%, #d4af37 62%, #8a6d1f);
+  box-shadow: inset 0 -5px 9px rgba(90, 66, 8, 0.45), inset 0 3px 5px rgba(255, 255, 255, 0.55), 0 5px 10px rgba(0, 0, 0, 0.45);
+}
+.tombola-stand {
+  background: linear-gradient(180deg, #454e6e, #232a44 55%, #12172a);
+  border-color: #59648c;
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.55), inset 0 2px 0 rgba(233, 199, 102, 0.65), inset 0 -3px 6px rgba(0, 0, 0, 0.5);
+}
