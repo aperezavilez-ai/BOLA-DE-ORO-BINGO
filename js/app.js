@@ -771,7 +771,8 @@ function tryEnable3D() {
   if (!canvas2d) return;
   try {
     const handle = window.Tombola3D.attach(canvas2d, tombola, {
-      isDrawn: (n) => state.drawnBalls.includes(n)
+      isDrawn: (n) => state.drawnBalls.includes(n),
+      channelEl: document.getElementById(IS_PANTALLA ? 'pChannelTrack' : 'channelTrack')
     });
     if (handle) {
       tombola.use3D = true;
@@ -1124,6 +1125,7 @@ function drawNextBall(onDone) {
   // bola aparece en la boca del canal y lo recorre frente al usuario
   function startChannel() {
     status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
+    if (tombola.use3D && window.Tombola3D && window.Tombola3D.playTravel(picked, travelMs, finishDraw)) return;
     const travelDist = Math.max(60, track.clientWidth - 64);
     setBallFace(travel, picked);
     travel.style.opacity = '1';
@@ -1135,7 +1137,9 @@ function drawNextBall(onDone) {
       { transform: `translate(${travelDist}px, -3px) rotate(900deg)` }
     ], { duration: travelMs, easing: 'cubic-bezier(.25,.7,.35,1)' });
 
-    roll.onfinish = () => {
+    roll.onfinish = finishDraw;
+  }
+  function finishDraw() {
       // Fase 3: la bola se muestra en grande en el pedestal
       travel.style.opacity = '0';
       setBallFace(podium, picked);
@@ -1150,7 +1154,6 @@ function drawNextBall(onDone) {
       tombola.animating = false;
       btn.disabled = autoDraw.mode === 'running';
       if (typeof onDone === 'function') onDone();
-    };
   }
 }
 
@@ -1769,6 +1772,7 @@ function pantallaPlayBall(n) {
   }, Math.round(700 * speedF));
   function startPantallaChannel() {
     if (status) status.textContent = `La bola ${label} salió de la tómbola y viene por el canal…`;
+    if (tombola.use3D && window.Tombola3D && window.Tombola3D.playTravel(n, Math.round(1300 * speedF), finishPantallaPlay)) return;
     if (!track || !travel || typeof travel.animate !== 'function') { finishPantallaPlay(); return; }
     const travelDist = Math.max(60, track.clientWidth - 84);
     setBallFace(travel, n);
