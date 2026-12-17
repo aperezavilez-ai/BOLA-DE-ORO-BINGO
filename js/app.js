@@ -368,6 +368,7 @@ function updateUI() {
   if (sCach) sCach.textContent = formatMoney(state.config.cachitoPremio || 0);
 
   renderLotsTable();
+  renderBankAvail();
   renderOperator();
   renderSellers();
   renderVendorOptions();
@@ -384,6 +385,13 @@ function updateRangePreview() {
   const typeObj = CARD_TYPES[state.selectedType];
   const preview = document.getElementById('rangePreview');
 
+  if (start <= 0 && end <= 0) {
+    const prod = bankPrintedFor(state.selectedType);
+    preview.innerHTML = prod > 0
+      ? `Sin folios preestablecidos: escribe los folios fisicos que entregas (del Banco hay hasta el ${pad4(prod)} de este color).`
+      : 'Sin folios preestablecidos: primero produce los folios en el Banco de Cartones.';
+    return;
+  }
   if (end < start || start <= 0) {
     preview.innerHTML = `<span style="color:#b91c1c">El folio final debe ser mayor o igual al inicial.</span>`;
     return;
@@ -398,6 +406,34 @@ function updateRangePreview() {
   preview.innerHTML = `Cartones en rango: <strong>${cards}</strong> | Unidades cobradas: <strong>${units}</strong> | Total a cobrar: <strong>${formatMoney(amount)}</strong>`;
 }
 
+/* Disponibilidad segun el Banco de Cartones: el banco es la memoria de los
+   folios que EXISTEN (producidos) por serie y color (regla de Luis, 2026-12-17). */
+function bankAvailability() {
+  const serie = bankSerieNow();
+  const type = state.selectedType;
+  const producidos = bankPrintedFor(type);
+  const ranges = [];
+  state.physicalLots.forEach(l => { if (l.serie === serie && l.type === type) ranges.push([l.start, l.end]); });
+  state.consignments.forEach(c => { if (c.status === 'EN_PODER' && c.serie === serie && c.type === type) ranges.push([c.start, c.end]); });
+  ranges.sort((a, b) => a[0] - b[0]);
+  let next = 1;
+  ranges.forEach(r => { if (r[0] <= next) next = Math.max(next, r[1] + 1); });
+  const ocupados = ranges.reduce((a, r) => a + (Math.min(r[1], producidos) - r[0] + 1 > 0 ? Math.min(r[1], producidos) - r[0] + 1 : 0), 0);
+  return { serie, type, producidos, nextFree: next, libres: Math.max(0, producidos - ocupados) };
+}
+function renderBankAvail() {
+  const el = document.getElementById('bankAvailInfo');
+  if (!el || IS_PANTALLA) return;
+  const a = bankAvailability();
+  const tipo = CARD_TYPES[a.type].label;
+  if (a.producidos <= 0) {
+    el.textContent = `Banco de Cartones: del color ${tipo}${a.serie ? ` (serie ${a.serie})` : ''} aun no hay folios producidos. Genera primero el paquete en la pestana Banco: el banco es la memoria de los folios que existen.`;
+    return;
+  }
+  el.textContent = `Banco de Cartones · Serie ${a.serie || '(sin serie)'} · ${tipo}: producidos hasta el folio ${pad4(a.producidos)} · libres para entregar: ${a.libres} · siguiente folio libre: ${pad4(a.nextFree)}.`;
+}
+function pad4(n) { return String(n).padStart(4, '0'); }
+
 function registerPhysicalRange() {
   const msg = document.getElementById('taquillaMsg');
   if (!operatorGuard(msg)) return;
@@ -405,16 +441,41 @@ function registerPhysicalRange() {
     msg.textContent = 'La venta de esta corrida ya está cerrada.';
     return;
   }
-  const serie = document.getElementById('folioSerie').value.trim().toUpperCase();
+  let serie = document.getElementById('folioSerie').value.trim().toUpperCase();
   const start = parseInt(document.getElementById('folioStart').value, 10);
   const end = parseInt(document.getElementById('folioEnd').value, 10);
   const vsel = document.getElementById('vendorSelect');
-  const seller = state.sellers.find(x => x.id === parseInt(vsel ? vsel.value : '', 10) && x.active) || null;
+  let seller = state.sellers.find(x => x.id === parseInt(vsel ? vsel.value : '', 10) && x.active) || null;
+  // Registro en un solo acto: boletero nuevo con nombre + folios
+  if (vsel && vsel.value === '__NEW__') {
+    const nEl = document.getElementById('sellerName');
+    const nuevoNombre = (nEl.value || '').trim();
+    if (!nuevoNombre) { msg.textContent = 'Escribe el nombre del boletero nuevo (arriba) o elige uno de la lista.'; return; }
+    if (state.sellers.some(x => x.active && x.name.toLowerCase() === nuevoNombre.toLowerCase())) { msg.textContent = 'Ese boletero ya existe: elígelo de la lista.'; return; }
+    seller = { id: Date.now(), name: nuevoNombre, phone: (document.getElementById('sellerPhone').value || '').trim(), active: true };
+    state.sellers.push(seller);
+    nEl.value = ''; document.getElementById('sellerPhone').value = '';
+  }
   const vendor = seller ? seller.name : 'Taquilla Principal';
   const typeObj = CARD_TYPES[state.selectedType];
 
   if (!start || !end || end < start) {
-    msg.textContent = 'Verifica que el folio inicial y final sean válidos.';
+    msg.textContent = 'Escribe el folio inicial y el folio final: sin folios preestablecidos, son los folios fisicos que entregas.';
+    return;
+  }
+  const serieBanco = bankSerieNow();
+  if (serie && serieBanco && serie !== serieBanco) {
+    msg.textContent = `El Banco lleva la serie ${serieBanco}: esta entrega debe ser de esa serie (o borra la serie y se usa la del Banco).`;
+    return;
+  }
+  if (!serie) serie = serieBanco;
+  const producidos = bankPrintedFor(state.selectedType);
+  if (producidos <= 0) {
+    msg.textContent = `Del color ${typeObj.label} aun no hay folios producidos en el Banco de Cartones. Genera primero el paquete en la pestana Banco: el banco es la memoria de los folios que existen y solo se entregan folios reales.`;
+    return;
+  }
+  if (end > producidos) {
+    msg.textContent = `El folio ${pad4(end)} aun no existe en el Banco: del color ${typeObj.label} solo hay producidos hasta el folio ${pad4(producidos)}.`;
     return;
   }
   if (end > state.config.bankSize) {
@@ -427,11 +488,15 @@ function registerPhysicalRange() {
     return;
   }
 
-  // Verificar traslape en misma serie (lotes vendidos y entregas abiertas)
-  const overlap = state.physicalLots.some(l => l.serie === serie && !(end < l.start || start > l.end))
-    || state.consignments.some(c => c.status === 'EN_PODER' && c.serie === serie && !(end < c.start || start > c.end));
-  if (overlap) {
-    msg.textContent = 'Error: Ese rango de folios se traslapa con otro lote vendido o con una entrega abierta a un vendedor.';
+  // Traslape en la misma serie y color, diciendo CONTRA QUE choca
+  const lotHit = state.physicalLots.find(l => l.serie === serie && l.type === state.selectedType && !(end < l.start || start > l.end));
+  if (lotHit) {
+    msg.textContent = `Esos folios ya estan vendidos: lote de ${lotHit.vendor} (${serie}${pad4(lotHit.start)} al ${serie}${pad4(lotHit.end)}).`;
+    return;
+  }
+  const conHit = state.consignments.find(c => c.status === 'EN_PODER' && c.serie === serie && c.type === state.selectedType && !(end < c.start || start > c.end));
+  if (conHit) {
+    msg.textContent = `Esos folios ya estan entregados a ${conHit.sellerName} (${serie}${pad4(conHit.start)} al ${serie}${pad4(conHit.end)}): estan en su poder.`;
     return;
   }
 
@@ -439,10 +504,12 @@ function registerPhysicalRange() {
     // ENTREGA EN CONSIGNACION: no es venta todavia; entra al liquidar
     state.consignments.push({ id: Date.now(), sellerId: seller.id, sellerName: seller.name, serie, type: state.selectedType, start, end, cards, soldRanges: [], status: 'EN_PODER', returned: 0, soldCards: 0, deliveredBy: state.operatorActive });
     document.getElementById('folioStart').value = end + 1;
-    document.getElementById('folioEnd').value = end + 20;
+    document.getElementById('folioEnd').value = '';
     msg.textContent = `Entrega en consignación a ${seller.name}: ${serie}${String(start).padStart(4, '0')} al ${serie}${String(end).padStart(4, '0')} (${cards} cartones). NO cuenta como venta hasta que liquide.`;
     updateRangePreview();
     updateUI();
+    const vsAfter = document.getElementById('vendorSelect');
+    if (vsAfter) vsAfter.value = String(seller.id);
     return;
   }
 
@@ -461,7 +528,7 @@ function registerPhysicalRange() {
   });
 
   document.getElementById('folioStart').value = end + 1;
-  document.getElementById('folioEnd').value = end + 20;
+  document.getElementById('folioEnd').value = '';
   msg.textContent = `Lote registrado: ${serie}${String(start).padStart(4, '0')} al ${serie}${String(end).padStart(4, '0')} (${formatMoney(amount)}).`;
   updateRangePreview();
   updateUI();
@@ -592,7 +659,7 @@ function renderVendorOptions() {
   const sel = document.getElementById('vendorSelect');
   if (!sel) return;
   const cur = sel.value;
-  sel.innerHTML = '<option value="">Taquilla Principal (venta directa, se cobra ahora)</option>' +
+  sel.innerHTML = '<option value="">Taquilla Principal (venta directa, se cobra ahora)</option><option value="__NEW__">+ Boletero nuevo (escribe su nombre arriba)</option>' +
     state.sellers.filter(x => x.active).map(x => `<option value="${x.id}">${escHtml(x.name)} (entrega en consignación)</option>`).join('');
   sel.value = cur;
 }
