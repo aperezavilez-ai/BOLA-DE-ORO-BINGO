@@ -2272,8 +2272,20 @@ document.addEventListener('click', (e) => {
     if (from <= to) downloadCardImages(t, from, to, true);
     return;
   }
+  const tb = e.target.closest('[data-next-tab-type]');
+  if (tb) {
+    const t = tb.dataset.nextTabType;
+    const printed = bankPrintedFor(t);
+    const from = printed + 1, to = Math.min(state.config.bankSize, printed + (state.config.bankPackSize || 400));
+    if (from <= to) downloadTabloidPDF(t, from, to, true);
+    return;
+  }
   const rb = e.target.closest('[data-redl-type]');
-  if (rb) { downloadCardImages(rb.dataset.redlType, parseInt(rb.dataset.from, 10), parseInt(rb.dataset.to, 10), false); return; }
+  if (rb) {
+    if (rb.dataset.fmt === 'TABLOIDE') downloadTabloidPDF(rb.dataset.redlType, parseInt(rb.dataset.from, 10), parseInt(rb.dataset.to, 10), false);
+    else downloadCardImages(rb.dataset.redlType, parseInt(rb.dataset.from, 10), parseInt(rb.dataset.to, 10), false);
+    return;
+  }
   const xb = e.target.closest('[data-reset-type]');
   if (xb) { resetBankProduction(xb.dataset.resetType); return; }
 });
