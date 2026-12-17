@@ -476,6 +476,20 @@ function addSeller() {
   saveState();
   updateUI();
 }
+window.deleteSeller = function (id) {
+  const sv = state.sellers.find(x => x.id === id);
+  if (!sv) return;
+  const abiertas = state.consignments.filter(c => c.sellerId === id && c.status === 'EN_PODER');
+  if (abiertas.length) {
+    const msg = document.getElementById('sellerMsg');
+    if (msg) msg.textContent = `No se puede eliminar a ${sv.name}: aún tiene ${abiertas.length} entrega(s) sin liquidar. Liquida primero sus folios.`;
+    return;
+  }
+  if (!confirm(`¿Eliminar al boletero ${sv.name}? Sus liquidaciones anteriores se conservan con su nombre.`)) return;
+  state.sellers = state.sellers.filter(x => x.id !== id);
+  saveState();
+  updateUI();
+};
 window.toggleSellerActive = function (id) {
   const sv = state.sellers.find(x => x.id === id);
   if (sv) { sv.active = !sv.active; saveState(); updateUI(); }
@@ -484,7 +498,10 @@ function renderSellers() {
   const box = document.getElementById('sellersList');
   if (!box) return;
   if (!state.sellers.length) { box.innerHTML = '<p class="muted">Aún no hay vendedores dados de alta.</p>'; return; }
-  box.innerHTML = state.sellers.map(x => `<div class="seller-row"><span><strong>${escHtml(x.name)}</strong>${x.phone ? ` · ${escHtml(x.phone)}` : ''} · ${x.active ? 'Activo' : 'De baja'}</span><button type="button" class="btn btn-outline" onclick="toggleSellerActive(${x.id})">${x.active ? 'Dar de baja' : 'Reactivar'}</button></div>`).join('');
+  box.innerHTML = state.sellers.map(x => {
+    const enPoder = state.consignments.filter(c => c.sellerId === x.id && c.status === 'EN_PODER').reduce((a, c) => a + c.cards, 0);
+    return `<div class="seller-row"><span><strong>${escHtml(x.name)}</strong>${x.phone ? ` · ${escHtml(x.phone)}` : ''}${enPoder ? ` · tiene ${enPoder} folios en su poder` : ''}</span><button type="button" class="btn btn-danger" onclick="deleteSeller(${x.id})">Eliminar</button></div>`;
+  }).join('');
 }
 function renderVendorOptions() {
   const sel = document.getElementById('vendorSelect');
