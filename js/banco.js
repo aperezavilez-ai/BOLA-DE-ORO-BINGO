@@ -163,19 +163,108 @@ async function downloadCardImages(type, from, to, advance) {
     a.download = `cartones-${slug}-${String(from).padStart(4, '0')}-${String(to).padStart(4, '0')}.zip`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    if (advance) {
-      if ((state.bankSerieTracked || '') !== serie) { state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 }; state.bankPackages = []; state.bankSerieTracked = serie; }
-      if (!state.bankPrinted) state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 };
-      state.bankPrinted[type] = Math.max(state.bankPrinted[type] || 0, to);
-      if (!Array.isArray(state.bankPackages)) state.bankPackages = [];
-      state.bankPackages.push({ type, from, to, ts: Date.now(), serie });
-      saveState(); renderBankStatus();
-    }
+    if (advance) markBankProduction(type, from, to, serie, 'ZIP');
     msg.textContent = `Listo: ZIP con ${files.length} cartones en PNG fijo (${CARD_TYPES[type].label}, folios ${String(from).padStart(4, '0')} al ${String(to).padStart(4, '0')}). Cada carton es una imagen: el diseno ya no se mueve al imprimir ni al mandar a imprenta.`;
   } catch (err) {
     msg.textContent = 'No se pudieron generar las imagenes en este navegador. Prueba en Chrome actualizado.';
   }
   generatingImages = false;
+}
+
+function markBankProduction(type, from, to, serie, formato) {
+  if ((state.bankSerieTracked || '') !== serie) { state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 }; state.bankPackages = []; state.bankSerieTracked = serie; }
+  if (!state.bankPrinted) state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 };
+  state.bankPrinted[type] = Math.max(state.bankPrinted[type] || 0, to);
+  if (!Array.isArray(state.bankPackages)) state.bankPackages = [];
+  state.bankPackages.push({ type, from, to, ts: Date.now(), serie, formato });
+  saveState(); renderBankStatus();
+}
+
+/* ============ TABLOIDE PARA IMPRENTA (11x17 pulgadas) ============
+   El paquete acomodado en hojas tabloide: 6 cartones por hoja en orden de
+   folio (izquierda a derecha, arriba hacia abajo), con guias de corte.
+   Listo para llevar a la imprenta y recortar. */
+function tabloidLayout() {
+  const pageW = 11, pageH = 17, margin = 0.35, cols = 2, rows = 3;
+  const cellW = (pageW - margin * 2) / cols;
+  const cellH = (pageH - margin * 2) / rows;
+  const cardH = cellH - 0.24;
+  const cardW = cardH * (1000 / 1240);
+  return {
+    pageW, pageH, margin, cols, rows, perPage: cols * rows, cardW, cardH,
+    pos(i) {
+      const slot = i % (cols * rows);
+      const col = slot % cols, row = Math.floor(slot / cols);
+      return {
+        x: margin + col * cellW + (cellW - cardW) / 2,
+        y: margin + row * cellH + (cellH - cardH) / 2,
+        page: Math.floor(i / (cols * rows))
+      };
+    }
+  };
+}
+let jspdfPromise = null;
+function loadJsPDF() {
+  if (window.jspdf && window.jspdf.jsPDF) return Promise.resolve(window.jspdf.jsPDF);
+  if (jspdfPromise) return jspdfPromise;
+  const urls = [
+    'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
+    'https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js'
+  ];
+  jspdfPromise = new Promise((resolve, reject) => {
+    const tryUrl = (i) => {
+      if (i >= urls.length) { reject(new Error('sin jspdf')); return; }
+      const sc = document.createElement('script');
+      sc.src = urls[i];
+      sc.onload = () => { (window.jspdf && window.jspdf.jsPDF) ? resolve(window.jspdf.jsPDF) : tryUrl(i + 1); };
+      sc.onerror = () => tryUrl(i + 1);
+      document.head.appendChild(sc);
+    };
+    tryUrl(0);
+  });
+  return jspdfPromise;
+}
+let generatingTabloid = false;
+async function downloadTabloidPDF(type, from, to, advance) {
+  if (generatingTabloid || generatingImages) return;
+  generatingTabloid = true;
+  const msg = document.getElementById('bankMsg');
+  const serie = (state.config.bankSerie || '').toUpperCase();
+  const slug = type.toLowerCase();
+  try {
+    msg.textContent = 'Cargando el generador de PDF...';
+    const JsPDF = await loadJsPDF();
+    const L = tabloidLayout();
+    const doc = new JsPDF({ unit: 'in', format: [L.pageW, L.pageH], orientation: 'portrait', compress: true });
+    const total = to - from + 1;
+    for (let f = from; f <= to; f++) {
+      const i = f - from;
+      const p = L.pos(i);
+      if (i > 0 && p.page > L.pos(i - 1).page) doc.addPage([L.pageW, L.pageH], 'portrait');
+      const cv = drawCardPNG(type, serie, f);
+      const small = document.createElement('canvas');
+      small.width = 660; small.height = Math.round(660 * 1240 / 1000);
+      small.getContext('2d').drawImage(cv, 0, 0, small.width, small.height);
+      const img = small.toDataURL('image/jpeg', 0.88);
+      doc.addImage(img, 'JPEG', p.x, p.y, L.cardW, L.cardH);
+      doc.setDrawColor(170, 170, 170);
+      doc.setLineWidth(0.008);
+      if (doc.setLineDashPattern) doc.setLineDashPattern([0.05, 0.04], 0);
+      doc.rect(p.x, p.y, L.cardW, L.cardH);
+      if (doc.setLineDashPattern) doc.setLineDashPattern([], 0);
+      if (f % 12 === 0 || f === to) {
+        msg.textContent = `Acomodando cartones en hojas tabloide... ${i + 1} de ${total}`;
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+    doc.save(`cartones-tabloide-${slug}-${String(from).padStart(4, '0')}-${String(to).padStart(4, '0')}.pdf`);
+    if (advance) markBankProduction(type, from, to, serie, 'TABLOIDE');
+    const hojas = Math.ceil(total / L.perPage);
+    msg.textContent = `Listo: PDF tamano TABLOIDE (11x17) con ${total} cartones acomodados en ${hojas} hojas, en orden de folio y con guias de corte (${CARD_TYPES[type].label}, folios ${String(from).padStart(4, '0')} al ${String(to).padStart(4, '0')}). Llevalo a la imprenta, imprimelo en tabloide y recorta por las guias.`;
+  } catch (err) {
+    msg.textContent = 'No se pudo generar el PDF tabloide en este navegador. Revisa tu conexion (el generador se descarga de internet) y prueba en Chrome actualizado.';
+  }
+  generatingTabloid = false;
 }
 
 const BANK_CHUNK = 400;
@@ -210,7 +299,7 @@ function renderBankStatus() {
       action = `<span class="muted">Banco completo: los ${size} folios ya tienen su paquete.</span>`;
     } else {
       const from = printed + 1, to = Math.min(size, printed + pack);
-      action = `<button type="button" class="btn btn-gold" data-next-type="${t}">Crear paquete siguiente: ${folioTxt(from)}&ndash;${folioTxt(to)}</button>`;
+      action = `<button type="button" class="btn btn-gold" data-next-type="${t}">Crear paquete siguiente: ${folioTxt(from)}&ndash;${folioTxt(to)}</button> <button type="button" class="btn btn-outline" data-next-tab-type="${t}">Tabloide PDF: ${folioTxt(from)}&ndash;${folioTxt(to)}</button>`;
     }
     const prog = printed > 0 ? `Creados hasta el ${folioTxt(printed)} de ${folioTxt(size)}` : `Sin paquetes creados: ${folioTxt(size)} folios listos`;
     return `<div class="bank-row"><span class="bank-dot dot-${t}"></span><div class="bank-row-info"><strong>${CARD_TYPES[t].label}</strong><span>${prog}</span></div><div class="bank-row-btns">${action}<button type="button" class="btn btn-outline" data-reset-type="${t}">Reiniciar</button></div></div>`;
@@ -220,7 +309,7 @@ function renderBankStatus() {
     html += `<h3 style="margin:1rem 0 0.5rem">Producci&oacute;n guardada</h3>` + pkgs.map(p => {
       const d = new Date(p.ts);
       const fecha = d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-      return `<div class="bank-row"><div class="bank-row-info"><strong>${CARD_TYPES[p.type].label}</strong><span>Paquete ${folioTxt(p.from)}&ndash;${folioTxt(p.to)} &middot; ${fecha}</span></div><div class="bank-row-btns"><button type="button" class="btn btn-outline" data-redl-type="${p.type}" data-from="${p.from}" data-to="${p.to}">Re-descargar ZIP</button></div></div>`;
+      return `<div class="bank-row"><div class="bank-row-info"><strong>${CARD_TYPES[p.type].label}</strong><span>Paquete ${folioTxt(p.from)}&ndash;${folioTxt(p.to)} &middot; ${p.formato === 'TABLOIDE' ? 'PDF tabloide' : 'ZIP'} &middot; ${fecha}</span></div><div class="bank-row-btns"><button type="button" class="btn btn-outline" data-redl-type="${p.type}" data-from="${p.from}" data-to="${p.to}" data-fmt="${p.formato === 'TABLOIDE' ? 'TABLOIDE' : 'ZIP'}">Re-descargar ${p.formato === 'TABLOIDE' ? 'PDF' : 'ZIP'}</button></div></div>`;
     }).join('');
   }
   list.innerHTML = html;
