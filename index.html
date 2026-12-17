@@ -46,17 +46,41 @@
   </nav>
 
   <main class="container">
-    <!-- TAB 1: TAQUILLA Y CAPTURA DE FOLIOS -->
+    <!-- TAB 1: TAQUILLA Y FOLIOS -->
     <section id="tab-taquilla" class="tab-panel active">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Configurar Corrida Actual</h2>
-          <div class="form-row">
-            <label>Número de Corrida</label>
-            <input type="number" id="corridaNumber" value="1" min="1" />
+      <div class="card">
+        <h2>Resumen Financiero de la Corrida #<span id="lblCorridaNum">1</span></h2>
+<div class="kpi-grid">
+            <div class="kpi">
+              <span>Cartones Activos</span>
+              <strong id="kpiCartones">0</strong>
+            </div>
+            <div class="kpi">
+              <span>Recaudación Corrida</span>
+              <strong id="kpiIngreso">$0.00</strong>
+            </div>
+            <div class="kpi highlight-gold">
+              <span>Bolsa Premios Corrida</span>
+              <strong id="kpiBolsa">$0.00</strong>
+            </div>
+            <div class="kpi">
+              <span>Aporte al Acumulado</span>
+              <strong id="kpiAporteCachito">$0.00</strong>
+            </div>
           </div>
 
-          <div class="form-row">
+          <div class="prize-split">
+            <div><span>Premio Línea (<span id="lblPctLinea">20</span>%):</span> <strong id="kpiPremioLinea">$0.00</strong></div>
+            <div><span>Premio Cartón Lleno (<span id="lblPctLleno">80</span>%):</span> <strong id="kpiPremioLleno">$0.00</strong></div>
+            <div class="cachito-row"><span>Si cae en Bola &le; <span id="lblBolaTope1">35</span> (Lleno + Acumulado):</span> <strong id="kpiTotalConCachito">$0.00</strong></div>
+          </div>
+        <hr />
+        <h3>1. La corrida: color de cart&oacute;n y tipo de juego</h3>
+        <div class="form-row">
+          <label>N&uacute;mero de Corrida</label>
+          <input type="number" id="corridaNumber" value="1" min="1" />
+        </div>
+<div class="form-row">
             <label>Color / Modalidad de Cartón</label>
             <div class="color-cards-selector" id="colorSelector">
               <button type="button" class="color-option rojo active" data-type="ROJO">
@@ -81,38 +105,24 @@
               </button>
             </div>
           </div>
-
-          <div class="info-box">
-            <strong>El Acumulado:</strong> crece con el porcentaje de cada venta de cartones. Si cae cartón lleno en la bola tope o antes, el ganador se lleva <strong>Premio Bingo + El Acumulado</strong>, y el Acumulado vuelve a ceros. <strong>El Cachito</strong> es otro premio: fijo, lo pone administración.
-          </div>
-
-          <hr />
-
-          <h3>Captura de Boletos Físicos por Rango</h3>
-          <div class="form-grid-3">
-            <div class="form-row">
-              <label>Serie (Opcional)</label>
-              <input type="text" id="folioSerie" placeholder="Ej. A" maxlength="4" />
-            </div>
-            <div class="form-row">
-              <label>Folio Inicial</label>
-              <input type="number" id="folioStart" value="1" min="1" />
-            </div>
-            <div class="form-row">
-              <label>Folio Final</label>
-              <input type="number" id="folioEnd" value="20" min="1" />
-            </div>
-          </div>
-
-          <div class="form-row">
-            <label>Vendedor / Taquilla</label>
-            <select id="vendorSelect">
-              <option value="">Taquilla Principal (venta directa, se cobra ahora)</option>
+<div class="form-row">
+            <label>Partida — el administrador escoge qué se juega</label>
+            <select id="partidaSelect">
+              <option value="LINEA">Línea</option>
+              <option value="LINEA_SUPERIOR">Línea Superior</option>
+              <option value="ESQUINAS">Cuatro Esquinas</option>
+              <option value="FIGURA">Figura</option>
+              <option value="CACHITO">Cachito</option>
+              <option value="LLENO">Cartón Lleno (Bingo)</option>
             </select>
-            <p class="auto-status">Si eliges un boletero, el rango se le ENTREGA en consignaci&oacute;n a su nombre: no cuenta como venta hasta que liquide lo que s&iacute; vendi&oacute;.</p>
+            <p class="auto-status" id="partidaStatus"></p>
           </div>
-
-          <div class="boletero-admin">
+        <div class="info-box">
+          <strong>El Acumulado:</strong> crece con el porcentaje de cada venta de cartones. Solo cae cuando el administrador lo autoriza en Cabina. <strong>El Cachito</strong> es otro premio: fijo, lo pone administraci&oacute;n y tambi&eacute;n se autoriza en Cabina.
+        </div>
+        <hr />
+        <h3>2. Boleteros y folios entregados</h3>
+<div class="boletero-admin">
             <div class="form-grid-2">
               <div class="form-row">
                 <label>Nombre del boletero(a) nuevo</label>
@@ -127,69 +137,39 @@
             <p id="sellerMsg" class="status-msg"></p>
             <div id="sellersList"></div>
           </div>
-
-          <div class="preview-calc" id="rangePreview">
-            Cartones en rango: <strong>20</strong> | Unidades cobradas: <strong>20</strong> | Total a cobrar: <strong>$200.00</strong>
+        <div class="form-grid-3">
+          <div class="form-row">
+            <label>Serie (Opcional)</label>
+            <input type="text" id="folioSerie" placeholder="Ej. A" maxlength="4" />
           </div>
-
-          <div class="btn-group">
-            <button type="button" class="btn btn-gold" id="btnAddRange">+ Registrar Rango de Folios</button>
-            <button type="button" class="btn btn-outline" id="btnLockSales">Cerrar Venta e Iniciar Sorteo</button>
+          <div class="form-row">
+            <label>Folio Inicial</label>
+            <input type="number" id="folioStart" value="1" min="1" />
           </div>
-          <p id="taquillaMsg" class="status-msg"></p>
-        </div>
-
-        <div class="card">
-          <h2>Resumen Financiero de la Corrida #<span id="lblCorridaNum">1</span></h2>
-          <div class="kpi-grid">
-            <div class="kpi">
-              <span>Cartones Activos</span>
-              <strong id="kpiCartones">0</strong>
-            </div>
-            <div class="kpi">
-              <span>Recaudación Corrida</span>
-              <strong id="kpiIngreso">$0.00</strong>
-            </div>
-            <div class="kpi highlight-gold">
-              <span>Bolsa Premios Corrida</span>
-              <strong id="kpiBolsa">$0.00</strong>
-            </div>
-            <div class="kpi">
-              <span>Aporte al Acumulado</span>
-              <strong id="kpiAporteCachito">$0.00</strong>
-            </div>
-          </div>
-
-          <div class="prize-split">
-            <div><span>Premio Línea (<span id="lblPctLinea">20</span>%):</span> <strong id="kpiPremioLinea">$0.00</strong></div>
-            <div><span>Premio Cartón Lleno (<span id="lblPctLleno">80</span>%):</span> <strong id="kpiPremioLleno">$0.00</strong></div>
-            <div class="cachito-row"><span>Si cae en Bola &le; <span id="lblBolaTope1">35</span> (Lleno + Acumulado):</span> <strong id="kpiTotalConCachito">$0.00</strong></div>
-          </div>
-
-          <h3>Lotes de Folios Registrados</h3>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Vendedor</th>
-                  <th>Color</th>
-                  <th>Rango Folios</th>
-                  <th>Cartones</th>
-                  <th>Cobrado</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id="lotsTableBody">
-                <tr><td colspan="6" class="empty">Sin lotes registrados en esta corrida.</td></tr>
-              </tbody>
-            </table>
+          <div class="form-row">
+            <label>Folio Final</label>
+            <input type="number" id="folioEnd" value="20" min="1" />
           </div>
         </div>
-      </div>
-        <div class="card" style="margin-top:1.25rem">
-          <h2>Entregas a Vendedores (Consignaci&oacute;n)</h2>
-          <p class="muted">Los folios entregados <strong>NO cuentan como vendidos</strong>. Al liquidar, solo entran como venta los folios que el vendedor s&iacute; vendi&oacute;; los dem&aacute;s se devuelven, no entran al sorteo y no pueden cobrar premio.</p>
-          <div class="table-wrap">
+        <div class="form-row">
+          <label>Boletero / Taquilla</label>
+          <select id="vendorSelect">
+            <option value="">Taquilla Principal (venta directa, se cobra ahora)</option>
+          </select>
+          <p class="auto-status">Elige al boletero y registra: el rango queda entregado a SU nombre. Con Taquilla Principal la venta es directa y se cobra ahora.</p>
+        </div>
+        <div class="preview-calc" id="rangePreview">
+          Cartones en rango: <strong>20</strong> | Unidades cobradas: <strong>20</strong> | Total a cobrar: <strong>$200.00</strong>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-gold" id="btnAddRange">+ Registrar Folios al Boletero</button>
+          <button type="button" class="btn btn-outline" id="btnLockSales">Cerrar Venta e Iniciar Sorteo</button>
+        </div>
+        <p id="taquillaMsg" class="status-msg"></p>
+        <hr />
+        <h3>3. Entregas y liquidaci&oacute;n</h3>
+        <p class="muted">Los folios entregados <strong>NO cuentan como vendidos</strong>. Al liquidar, solo entran como venta los que el boletero s&iacute; vendi&oacute;; los dem&aacute;s se devuelven, no entran al sorteo y no pueden cobrar premio.</p>
+<div class="table-wrap">
             <table>
               <thead>
                 <tr>
@@ -229,40 +209,26 @@
               <button type="button" class="btn btn-gold" id="btnCloseConsignment">Cerrar liquidaci&oacute;n y devolver el resto</button>
               <button type="button" class="btn btn-outline" id="btnCancelLiq">Cancelar</button>
             </div>
+        <hr />
+<h3>Lotes de Folios Registrados</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Vendedor</th>
+                  <th>Color</th>
+                  <th>Rango Folios</th>
+                  <th>Cartones</th>
+                  <th>Cobrado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="lotsTableBody">
+                <tr><td colspan="6" class="empty">Sin lotes registrados en esta corrida.</td></tr>
+              </tbody>
+            </table>
           </div>
-        </div>
-
-        <div class="card" style="margin-top:1.25rem">
-          <h2>Verificador de Cartón Ganador</h2>
-          <p class="muted">Ingresa el folio del cartón cantado: si es ganador, <strong>sale en grande en la pantalla del público al momento</strong>, con su premio, y aquí mismo confirmas el pago sin salir de la venta.</p>
-          <div class="form-grid-2">
-            <div class="form-row">
-              <label>Folio del Cartón</label>
-              <div class="inline-form">
-                <input type="text" id="tValidateFolioInput" placeholder="Ej. 0234 o V-1" />
-                <button type="button" class="btn btn-gold" id="tBtnValidateFolio">Verificar</button>
-              </div>
-            </div>
-            <div class="form-row">
-              <label>Tipo de Premio Reclamado</label>
-              <select id="tClaimType">
-                <option value="LLENO">Cartón Lleno (Aplica Acumulado si Bola &le; Tope)</option>
-                <option value="LINEA">Línea (Horizontal / Vertical / Diagonal)</option>
-                <option value="LINEA_SUPERIOR">Línea Superior</option>
-                <option value="ESQUINAS">4 Esquinas</option>
-                <option value="FIGURA" class="claim-figura-option">Figura en juego (sin figura lanzada)</option>
-                <option value="REGALO">Cartón Lleno con Figura Regalada</option>
-              </select>
-            </div>
-          </div>
-          <div id="tValidationResult" class="validation-box">
-            Ingresa un folio y presiona <strong>Verificar</strong>.
-          </div>
-          <div id="tValidatedCardPreview" class="card-preview-container"></div>
-          <button type="button" class="btn btn-emerald full-width hidden" id="tBtnConfirmWinner">
-            Confirmar Ganador y Registrar Pago
-          </button>
-        </div>
+      </div>
     </section>
 
     <!-- TAB 2: CABINA Y SORTEO -->
@@ -307,18 +273,7 @@
             </div>
           </div>
 
-          <div class="form-row">
-            <label>Partida — el administrador escoge qué se juega</label>
-            <select id="partidaSelect">
-              <option value="LINEA">Línea</option>
-              <option value="LINEA_SUPERIOR">Línea Superior</option>
-              <option value="ESQUINAS">Cuatro Esquinas</option>
-              <option value="FIGURA">Figura</option>
-              <option value="CACHITO">Cachito</option>
-              <option value="LLENO">Cartón Lleno (Bingo)</option>
-            </select>
-            <p class="auto-status" id="partidaStatus"></p>
-          </div>
+          <p class="auto-status" id="cabinaPartidaLabel"></p>
           <div class="auth-grid">
             <div class="auth-box">
               <button type="button" class="btn btn-outline full-width" id="btnAuthAcumulado">Autorizar El Acumulado</button>
