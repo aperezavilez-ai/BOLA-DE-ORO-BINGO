@@ -309,6 +309,8 @@ function updateUI() {
     const ps = document.getElementById('partidaStatus');
     if (ps) { const pd = partidaActual(); ps.textContent = `En juego: ${pd.name} — paga: ${pd.desc}.`; }
   }
+  const cpl = document.getElementById('cabinaPartidaLabel');
+  if (cpl && !IS_PANTALLA) cpl.textContent = `Partida en juego: ${partidaActual().name} — se elige en Taquilla, paso 1.`;
   renderPatternUI();
   const bwEl = document.getElementById('btnHideWinner');
   if (bwEl) bwEl.classList.toggle('hidden', !state.lastWinner);
