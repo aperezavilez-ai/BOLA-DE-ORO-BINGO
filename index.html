@@ -109,7 +109,23 @@
             <select id="vendorSelect">
               <option value="">Taquilla Principal (venta directa, se cobra ahora)</option>
             </select>
-            <p class="auto-status">Si eliges un vendedor dado de alta, el rango se le ENTREGA en consignaci&oacute;n: no cuenta como venta hasta que liquide lo que s&iacute; vendi&oacute;.</p>
+            <p class="auto-status">Si eliges un boletero, el rango se le ENTREGA en consignaci&oacute;n a su nombre: no cuenta como venta hasta que liquide lo que s&iacute; vendi&oacute;.</p>
+          </div>
+
+          <div class="boletero-admin">
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label>Nombre del boletero(a) nuevo</label>
+                <input type="text" id="sellerName" placeholder="Ej. Juan P&eacute;rez" />
+              </div>
+              <div class="form-row">
+                <label>Tel&eacute;fono (opcional)</label>
+                <input type="text" id="sellerPhone" placeholder="Ej. 669 000 0000" />
+              </div>
+            </div>
+            <button type="button" class="btn btn-gold" id="btnAddSeller">+ A&ntilde;adir boletero</button>
+            <p id="sellerMsg" class="status-msg"></p>
+            <div id="sellersList"></div>
           </div>
 
           <div class="preview-calc" id="rangePreview">
@@ -170,24 +186,6 @@
           </div>
         </div>
       </div>
-        <div class="card" style="margin-top:1.25rem">
-          <h2>Vendedores</h2>
-          <p class="muted">Da de alta a tus vendedores para poder entregarles folios en consignaci&oacute;n y liquidar por nombre.</p>
-          <div class="form-grid-2">
-            <div class="form-row">
-              <label>Nombre del vendedor</label>
-              <input type="text" id="sellerName" placeholder="Ej. Juan P&eacute;rez" />
-            </div>
-            <div class="form-row">
-              <label>Tel&eacute;fono (opcional)</label>
-              <input type="text" id="sellerPhone" placeholder="Ej. 669 000 0000" />
-            </div>
-          </div>
-          <button type="button" class="btn btn-gold" id="btnAddSeller">+ Dar de alta vendedor</button>
-          <p id="sellerMsg" class="status-msg"></p>
-          <div id="sellersList"></div>
-        </div>
-
         <div class="card" style="margin-top:1.25rem">
           <h2>Entregas a Vendedores (Consignaci&oacute;n)</h2>
           <p class="muted">Los folios entregados <strong>NO cuentan como vendidos</strong>. Al liquidar, solo entran como venta los folios que el vendedor s&iacute; vendi&oacute;; los dem&aacute;s se devuelven, no entran al sorteo y no pueden cobrar premio.</p>
