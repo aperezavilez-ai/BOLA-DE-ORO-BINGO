@@ -68,6 +68,8 @@ const state = {
   cachitoIntervalo: 4,
   cachitoWonThisCorrida: false,
   sellers: [],
+  operators: [],
+  operatorActive: null,
   consignments: [],
   liqConsignmentId: null,
   operationMode: 'hybrid'
@@ -205,6 +207,8 @@ function loadState() {
       state.cachitoIntervalo = saved.cachitoIntervalo || 4;
       state.cachitoWonThisCorrida = false;
       state.sellers = Array.isArray(saved.sellers) ? saved.sellers : [];
+      state.operators = Array.isArray(saved.operators) ? saved.operators : [];
+      state.operatorActive = null; // cada carga arranca bloqueada: el operador se activa con su clave
       state.consignments = Array.isArray(saved.consignments) ? saved.consignments : [];
       Object.assign(state.session, saved.session || {});
       state.corridaNumber = saved.corridaNumber || 1;
@@ -364,6 +368,7 @@ function updateUI() {
   if (sCach) sCach.textContent = formatMoney(state.config.cachitoPremio || 0);
 
   renderLotsTable();
+  renderOperator();
   renderSellers();
   renderVendorOptions();
   renderConsignments();
@@ -395,6 +400,7 @@ function updateRangePreview() {
 
 function registerPhysicalRange() {
   const msg = document.getElementById('taquillaMsg');
+  if (!operatorGuard(msg)) return;
   if (state.salesLocked) {
     msg.textContent = 'La venta de esta corrida ya está cerrada.';
     return;
@@ -431,7 +437,7 @@ function registerPhysicalRange() {
 
   if (seller) {
     // ENTREGA EN CONSIGNACION: no es venta todavia; entra al liquidar
-    state.consignments.push({ id: Date.now(), sellerId: seller.id, sellerName: seller.name, serie, type: state.selectedType, start, end, cards, soldRanges: [], status: 'EN_PODER', returned: 0, soldCards: 0 });
+    state.consignments.push({ id: Date.now(), sellerId: seller.id, sellerName: seller.name, serie, type: state.selectedType, start, end, cards, soldRanges: [], status: 'EN_PODER', returned: 0, soldCards: 0, deliveredBy: state.operatorActive });
     document.getElementById('folioStart').value = end + 1;
     document.getElementById('folioEnd').value = end + 20;
     msg.textContent = `Entrega en consignación a ${seller.name}: ${serie}${String(start).padStart(4, '0')} al ${serie}${String(end).padStart(4, '0')} (${cards} cartones). NO cuenta como venta hasta que liquide.`;
@@ -465,18 +471,95 @@ function registerPhysicalRange() {
    Regla de Luis (2026-12-16): el folio entregado a un vendedor NO es venta.
    Solo entra como vendido lo que el vendedor liquida; el resto se devuelve
    y no entra al sorteo ni puede cobrar premio. */
+/* ================= OPERADOR DEL SISTEMA =================
+   Quien entrega los boletos se registra con nombre y clave; al activarse
+   con su clave se desbloquea el area de boleteros y cada entrega queda
+   firmada con su nombre (regla de Luis, 2026-12-17). */
+function hashClave(str) {
+  let hash = 2166136261;
+  const t = 'OP|' + String(str || '');
+  for (let i = 0; i < t.length; i++) { hash ^= t.charCodeAt(i); hash = Math.imul(hash, 16777619); }
+  return ('0000000' + (hash >>> 0).toString(16)).slice(-8);
+}
+function registerOperator() {
+  const msg = document.getElementById('operatorMsg');
+  const name = (document.getElementById('opName').value || '').trim();
+  const c1 = document.getElementById('opClave').value || '';
+  const c2 = document.getElementById('opClave2').value || '';
+  if (!name) { msg.textContent = 'Escribe el nombre del operador.'; return; }
+  if (c1.length < 4) { msg.textContent = 'La clave debe tener al menos 4 caracteres.'; return; }
+  if (c1 !== c2) { msg.textContent = 'Las claves no coinciden.'; return; }
+  if (state.operators.some(o => o.name.toLowerCase() === name.toLowerCase())) { msg.textContent = 'Ese operador ya está registrado. Actívalo con su clave.'; return; }
+  state.operators.push({ name, claveHash: hashClave(c1), createdAt: Date.now() });
+  state.operatorActive = name;
+  saveState();
+  updateUI();
+}
+function activateOperator() {
+  const msg = document.getElementById('operatorMsg');
+  const sel = document.getElementById('opLoginName');
+  const name = sel ? sel.value : '';
+  const clave = document.getElementById('opLoginClave').value || '';
+  const op = state.operators.find(o => o.name === name);
+  if (!op) { msg.textContent = 'Primero registra al operador.'; return; }
+  if (op.claveHash !== hashClave(clave)) { msg.textContent = 'Clave incorrecta. El área de boleteros sigue bloqueada.'; return; }
+  state.operatorActive = op.name;
+  document.getElementById('opLoginClave').value = '';
+  saveState();
+  updateUI();
+}
+function closeOperator() {
+  state.operatorActive = null;
+  saveState();
+  updateUI();
+}
+function operatorGuard(msgEl) {
+  if (state.operatorActive) return true;
+  if (msgEl) msgEl.textContent = 'Área bloqueada: primero el operador debe activarse con su nombre y clave (arriba).';
+  return false;
+}
+function renderOperator() {
+  const reg = document.getElementById('opRegisterBlock');
+  if (!reg) return;
+  const login = document.getElementById('opLoginBlock');
+  const act = document.getElementById('opActiveBlock');
+  const hasOps = state.operators.length > 0;
+  const isActive = !!state.operatorActive;
+  reg.classList.toggle('hidden', hasOps);
+  login.classList.toggle('hidden', !hasOps || isActive);
+  act.classList.toggle('hidden', !isActive);
+  if (isActive) document.getElementById('opActiveName').textContent = state.operatorActive;
+  if (hasOps && !isActive) {
+    const sel = document.getElementById('opLoginName');
+    const cur = sel.value;
+    sel.innerHTML = state.operators.map(o => `<option value="${escHtml(o.name)}">${escHtml(o.name)}</option>`).join('');
+    if (cur) sel.value = cur;
+  }
+  const gate = document.getElementById('boleterosGate');
+  if (gate) {
+    gate.querySelectorAll('input, select, button').forEach(el => { el.disabled = !isActive; });
+    gate.style.opacity = isActive ? '1' : '0.45';
+  }
+  const lock = document.getElementById('gateLockNote');
+  if (lock) lock.classList.toggle('hidden', isActive);
+}
+
 function addSeller() {
+  if (!operatorGuard(document.getElementById('sellerMsg'))) return;
   const nameEl = document.getElementById('sellerName');
   const phoneEl = document.getElementById('sellerPhone');
   const msg = document.getElementById('sellerMsg');
   const name = (nameEl.value || '').trim();
   if (!name) { msg.textContent = 'Escribe el nombre del vendedor.'; return; }
   if (state.sellers.some(x => x.name.toLowerCase() === name.toLowerCase())) { msg.textContent = 'Ese vendedor ya está dado de alta.'; return; }
-  state.sellers.push({ id: Date.now(), name, phone: (phoneEl.value || '').trim(), active: true });
+  const nuevoId = Date.now();
+  state.sellers.push({ id: nuevoId, name, phone: (phoneEl.value || '').trim(), active: true });
   nameEl.value = ''; phoneEl.value = '';
-  msg.textContent = `Vendedor dado de alta: ${name}. Ya puedes entregarle folios desde el formulario de rangos.`;
+  msg.textContent = `Boletero dado de alta: ${name}. Quedó seleccionado abajo para registrarle sus folios.`;
   saveState();
   updateUI();
+  const vs = document.getElementById('vendorSelect');
+  if (vs) vs.value = String(nuevoId);
 }
 window.deleteSeller = function (id) {
   const sv = state.sellers.find(x => x.id === id);
@@ -525,7 +608,7 @@ function renderConsignments() {
       <td>${escHtml(c.serie)}${String(c.start).padStart(4, '0')} - ${escHtml(c.serie)}${String(c.end).padStart(4, '0')}</td>
       <td>${c.cards}</td>
       <td>${c.status === 'LIQUIDADO' ? c.soldCards : soldCardsOf(c)}</td>
-      <td>${c.status === 'LIQUIDADO' ? `Liquidado · devueltos ${c.returned}` : 'En poder del vendedor'}</td>
+      <td>${c.status === 'LIQUIDADO' ? `Liquidado · devueltos ${c.returned}${c.liquidatedBy ? ` · liquidó ${escHtml(c.liquidatedBy)}` : ''}` : `En poder del vendedor${c.deliveredBy ? ` · entregó ${escHtml(c.deliveredBy)}` : ''}`}</td>
       <td>${c.status === 'EN_PODER' && !state.salesLocked ? `<button type="button" class="btn btn-gold" onclick="selectConsignment(${c.id})">Liquidar</button>` : ''}</td>
     </tr>`).join('');
 }
@@ -550,6 +633,7 @@ function renderLiqPanel() {
     `<p class="auto-status">Vendidos: ${vendidos} de ${c.cards} · Se devolverán ${c.cards - vendidos} al cerrar la liquidación.</p>`;
 }
 function addSoldRange() {
+  if (!operatorGuard(document.getElementById('liqMsg'))) return;
   const msg = document.getElementById('liqMsg');
   const c = state.consignments.find(x => x.id === state.liqConsignmentId && x.status === 'EN_PODER');
   if (!c) return;
@@ -567,6 +651,7 @@ function addSoldRange() {
   renderConsignments();
 }
 function closeConsignment() {
+  if (!operatorGuard(document.getElementById('liqMsg'))) return;
   const c = state.consignments.find(x => x.id === state.liqConsignmentId && x.status === 'EN_PODER');
   if (!c) return;
   const typeObj = CARD_TYPES[c.type];
@@ -578,6 +663,7 @@ function closeConsignment() {
   c.soldCards = soldCardsOf(c);
   c.returned = c.cards - c.soldCards;
   c.status = 'LIQUIDADO';
+  c.liquidatedBy = state.operatorActive;
   state.liqConsignmentId = null;
   document.getElementById('taquillaMsg').textContent = `Liquidación cerrada de ${c.sellerName}: ${c.soldCards} vendidos (entraron a la corrida) y ${c.returned} devueltos (no entraron).`;
   saveState();
@@ -639,278 +725,7 @@ function renderMasterBoard() {
 }
 
 
-/* ================= BANCO DE CARTONES =================
-   La matriz de un carton fisico depende SOLO de su folio, su color, su
-   serie y la clave del banco: el carton impreso es el mismo en todas
-   las corridas y el validador lo reconoce siempre. */
-function bankSeed(type, serie, folioNum) {
-  return `BANCO|${state.config.bankSalt}|${type}|${(serie || '').toUpperCase()}|${String(folioNum).padStart(4, '0')}`;
-}
-function generateBankMatrix(type, serie, folioNum) {
-  return generateCardMatrix(bankSeed(type, serie, folioNum));
-}
-function cardVerifyCode(type, serie, folioNum) {
-  const seed = bankSeed(type, serie, folioNum) + '|CODIGO';
-  let hash = 2166136261;
-  for (let i = 0; i < seed.length; i++) {
-    hash ^= seed.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-  let code = '';
-  let h = hash >>> 0;
-  for (let i = 0; i < 4; i++) {
-    code += alphabet[h % alphabet.length];
-    h = (Math.imul(h ^ (h >>> 13), 16777619) >>> 0);
-  }
-  return code;
-}
-function renderPrintableCard(type, serie, folioNum) {
-  const matrix = generateBankMatrix(type, serie, folioNum);
-  const folioLabel = `${(serie || '').toUpperCase()}${String(folioNum).padStart(4, '0')}`;
-  const code = cardVerifyCode(type, serie, folioNum);
-  const headers = ['B', 'I', 'N', 'G', 'O'];
-  let cells = '';
-  for (let r = 0; r < 5; r++) {
-    for (let c = 0; c < 5; c++) {
-      const val = matrix[r][c];
-      cells += val === 'FREE'
-        ? `<div class="ticket-cell free"><span>BOLA DE</span><span>ORO</span><span class="folio-tag">${folioLabel}</span></div>`
-        : `<div class="ticket-cell">${val}</div>`;
-    }
-  }
-  return `
-    <div class="bingo-ticket ${type} printable">
-      <div class="ticket-header">${headers.map(h => `<span>${h}</span>`).join('')}</div>
-      <div class="ticket-grid">${cells}</div>
-      <div class="ticket-footer">
-        <span class="ticket-brand">BOLA DE ORO BINGO</span>
-        <span class="ticket-folio">FOLIO ${folioLabel}</span>
-        <span class="ticket-code">Cód. ${code}</span>
-      </div>
-    </div>`;
-}
-
-
-/* ============ Cartones como IMAGEN PNG fija (orden de Luis, v2.2) ============
-   El HTML de impresion se movia segun el navegador; la imagen no: cada
-   carton se dibuja en un canvas con el diseno de los reales y se entrega
-   en PNG dentro de un ZIP por tanda. El diseno queda congelado. */
-const CARD_COLORS = { ROJO: '#b3352c', VERDE: '#1e7a46', NEGRO15: '#26262a', NEGRO20: '#26262a' };
-function rr(x, a, b, w, h, r) {
-  x.beginPath();
-  x.moveTo(a + r, b);
-  x.arcTo(a + w, b, a + w, b + h, r);
-  x.arcTo(a + w, b + h, a, b + h, r);
-  x.arcTo(a, b + h, a, b, r);
-  x.arcTo(a, b, a + w, b, r);
-  x.closePath();
-}
-function drawCardPNG(type, serie, folioNum) {
-  const color = CARD_COLORS[type];
-  const matrix = generateBankMatrix(type, serie, folioNum);
-  const folioLabel = `${(serie || '').toUpperCase()}${String(folioNum).padStart(4, '0')}`;
-  const code = cardVerifyCode(type, serie, folioNum);
-  const W = 1000, H = 1240;
-  const cv = document.createElement('canvas');
-  cv.width = W; cv.height = H;
-  const x = cv.getContext('2d');
-  x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
-  x.fillStyle = color; rr(x, 0, 0, W, H, 30); x.fill();
-  const pad = 38, gap = 6, gridW = W - pad * 2, cell = (gridW - gap * 4) / 5, headH = 172;
-  x.fillStyle = '#ffffff'; x.font = '900 120px Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-  'BINGO'.split('').forEach((L, i) => x.fillText(L, pad + (cell + gap) * i + cell / 2, headH / 2 + 14));
-  const gy = headH + 8;
-  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
-    x.fillStyle = '#ffffff';
-    x.fillRect(pad + (cell + gap) * c, gy + (cell + gap) * r, cell, cell);
-  }
-  x.textAlign = 'center'; x.textBaseline = 'middle';
-  for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++) {
-    const val = matrix[r][c];
-    const cx = pad + (cell + gap) * c + cell / 2, cy = gy + (cell + gap) * r + cell / 2;
-    if (val === 'FREE') {
-      x.fillStyle = '#96771f'; x.font = '800 35px Arial, sans-serif';
-      x.fillText('BOLA DE', cx, cy - 48);
-      x.fillText('ORO', cx, cy - 8);
-      x.fillStyle = color; x.font = '800 45px Arial, sans-serif';
-      x.fillText(folioLabel, cx, cy + 42);
-    } else {
-      x.fillStyle = color; x.font = '800 94px Arial, sans-serif';
-      x.fillText(String(val), cx, cy + 5);
-    }
-  }
-  const fy = gy + (cell + gap) * 5 + 40;
-  x.fillStyle = '#ffffff'; x.font = '700 27px Arial, sans-serif';
-  x.textAlign = 'left'; x.fillText('BOLA DE ORO BINGO', pad, fy);
-  x.textAlign = 'center'; x.font = '800 34px Arial, sans-serif';
-  x.fillText(`FOLIO ${folioLabel}`, W / 2, fy);
-  x.textAlign = 'right'; x.font = '700 33px Arial, sans-serif';
-  x.fillText(`Cod. ${code}`, W - pad, fy);
-  return cv;
-}
-const CRC_TABLE = (() => {
-  const t = [];
-  for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; }
-  return t;
-})();
-function crc32(bytes) {
-  let c = 0xFFFFFFFF;
-  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
-  return (c ^ 0xFFFFFFFF) >>> 0;
-}
-function buildZipStored(files) {
-  const enc = new TextEncoder();
-  const parts = [], central = [];
-  let offset = 0;
-  const u16 = (v) => [v & 255, (v >> 8) & 255];
-  const u32 = (v) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >> 24) & 255];
-  for (const f of files) {
-    const name = enc.encode(f.name);
-    const crc = crc32(f.bytes), size = f.bytes.length;
-    const local = new Uint8Array([...u32(0x04034b50), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0), ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0)]);
-    parts.push(local, name, f.bytes);
-    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0), ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
-    offset += local.length + name.length + size;
-  }
-  let cdSize = 0; central.forEach(p => { cdSize += p.length; });
-  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(offset), ...u16(0)]);
-  return new Blob([...parts, ...central, end], { type: 'application/zip' });
-}
-let generatingImages = false;
-async function downloadCardImages(type, from, to, advance) {
-  if (generatingImages) return;
-  generatingImages = true;
-  const msg = document.getElementById('bankMsg');
-  const serie = (state.config.bankSerie || '').toUpperCase();
-  const slug = type.toLowerCase();
-  const files = [];
-  try {
-    for (let f = from; f <= to; f++) {
-      const cv = drawCardPNG(type, serie, f);
-      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
-      if (!blob) throw new Error('sin imagen');
-      files.push({ name: `carton-${slug}-${String(f).padStart(4, '0')}.png`, bytes: new Uint8Array(await blob.arrayBuffer()) });
-      if (f % 25 === 0 || f === to) {
-        msg.textContent = `Generando imagenes fijas... ${f - from + 1} de ${to - from + 1}`;
-        await new Promise(r => setTimeout(r, 0));
-      }
-    }
-    const zip = buildZipStored(files);
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(zip);
-    a.download = `cartones-${slug}-${String(from).padStart(4, '0')}-${String(to).padStart(4, '0')}.zip`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    if (advance) {
-      if ((state.bankSerieTracked || '') !== serie) { state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 }; state.bankPackages = []; state.bankSerieTracked = serie; }
-      if (!state.bankPrinted) state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 };
-      state.bankPrinted[type] = Math.max(state.bankPrinted[type] || 0, to);
-      if (!Array.isArray(state.bankPackages)) state.bankPackages = [];
-      state.bankPackages.push({ type, from, to, ts: Date.now(), serie });
-      saveState(); renderBankStatus();
-    }
-    msg.textContent = `Listo: ZIP con ${files.length} cartones en PNG fijo (${CARD_TYPES[type].label}, folios ${String(from).padStart(4, '0')} al ${String(to).padStart(4, '0')}). Cada carton es una imagen: el diseno ya no se mueve al imprimir ni al mandar a imprenta.`;
-  } catch (err) {
-    msg.textContent = 'No se pudieron generar las imagenes en este navegador. Prueba en Chrome actualizado.';
-  }
-  generatingImages = false;
-}
-
-const BANK_CHUNK = 400;
-function bankSerieNow() { return (state.config.bankSerie || '').toUpperCase(); }
-function bankPrintedFor(t) {
-  if ((state.bankSerieTracked || '') !== bankSerieNow()) return 0;
-  return (state.bankPrinted && state.bankPrinted[t]) || 0;
-}
-function resetBankProduction(t) {
-  const serie = bankSerieNow();
-  if (!confirm(`Reiniciar la produccion de ${CARD_TYPES[t].label}? El siguiente paquete volvera al folio 0001 de esta serie. Los ZIP ya descargados no se borran de tu computadora.`)) return;
-  if ((state.bankSerieTracked || '') !== serie) { state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 }; state.bankPackages = []; state.bankSerieTracked = serie; }
-  if (!state.bankPrinted) state.bankPrinted = { ROJO: 0, VERDE: 0, NEGRO15: 0, NEGRO20: 0 };
-  state.bankPrinted[t] = 0;
-  state.bankPackages = (state.bankPackages || []).filter(p => !(p.type === t && (p.serie || '') === serie));
-  saveState(); renderBankStatus();
-  document.getElementById('bankMsg').textContent = `Produccion de ${CARD_TYPES[t].label} reiniciada: el siguiente paquete empieza en el folio 0001.`;
-}
-function renderBankStatus() {
-  const list = document.getElementById('bankStatusList');
-  if (!list) return;
-  const serie = bankSerieNow();
-  const size = state.config.bankSize;
-  const pack = state.config.bankPackSize || 400;
-  const folioTxt = (n) => `${serie}${String(n).padStart(4, '0')}`;
-  const packSel = document.getElementById('bankPackSize');
-  if (packSel && packSel.value !== String(pack)) packSel.value = String(pack);
-  let html = Object.keys(CARD_TYPES).map(t => {
-    const printed = bankPrintedFor(t);
-    let action;
-    if (printed >= size) {
-      action = `<span class="muted">Banco completo: los ${size} folios ya tienen su paquete.</span>`;
-    } else {
-      const from = printed + 1, to = Math.min(size, printed + pack);
-      action = `<button type="button" class="btn btn-gold" data-next-type="${t}">Crear paquete siguiente: ${folioTxt(from)}&ndash;${folioTxt(to)}</button>`;
-    }
-    const prog = printed > 0 ? `Creados hasta el ${folioTxt(printed)} de ${folioTxt(size)}` : `Sin paquetes creados: ${folioTxt(size)} folios listos`;
-    return `<div class="bank-row"><span class="bank-dot dot-${t}"></span><div class="bank-row-info"><strong>${CARD_TYPES[t].label}</strong><span>${prog}</span></div><div class="bank-row-btns">${action}<button type="button" class="btn btn-outline" data-reset-type="${t}">Reiniciar</button></div></div>`;
-  }).join('');
-  const pkgs = (Array.isArray(state.bankPackages) ? state.bankPackages : []).filter(p => (p.serie || '') === serie).slice().reverse();
-  if (pkgs.length) {
-    html += `<h3 style="margin:1rem 0 0.5rem">Producci&oacute;n guardada</h3>` + pkgs.map(p => {
-      const d = new Date(p.ts);
-      const fecha = d.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' });
-      return `<div class="bank-row"><div class="bank-row-info"><strong>${CARD_TYPES[p.type].label}</strong><span>Paquete ${folioTxt(p.from)}&ndash;${folioTxt(p.to)} &middot; ${fecha}</span></div><div class="bank-row-btns"><button type="button" class="btn btn-outline" data-redl-type="${p.type}" data-from="${p.from}" data-to="${p.to}">Re-descargar ZIP</button></div></div>`;
-    }).join('');
-  }
-  list.innerHTML = html;
-}
-function openPrintSheet(type, from, to) {
-  const serie = (state.config.bankSerie || '').toUpperCase();
-  from = parseInt(from, 10) || 1;
-  to = parseInt(to, 10) || state.config.bankSize;
-  const msg = document.getElementById('bankMsg');
-  if (to < from || from < 1) { msg.textContent = 'Revisa el rango a imprimir.'; return; }
-  if (to > state.config.bankSize) { msg.textContent = `El banco solo tiene ${state.config.bankSize} folios por color. Crea más con el botón de crear folios.`; return; }
-  if (to - from + 1 > BANK_CHUNK) { msg.textContent = 'Imprime en tandas de máximo 400 cartones para no saturar el navegador.'; return; }
-
-  let cards = '';
-  for (let f = from; f <= to; f++) cards += renderPrintableCard(type, serie, f);
-  const typeLabel = CARD_TYPES[type].label;
-  const win = window.open('', '_blank');
-  if (!win) { msg.textContent = 'Tu navegador bloqueó la ventana de impresión. Permite ventanas emergentes para este sitio.'; return; }
-  win.document.write(`<!DOCTYPE html>
-<html lang="es"><head><meta charset="UTF-8" />
-<title>Banco de cartones ${typeLabel} — Bola de Oro Bingo</title>
-<style>
-  @page { size: letter; margin: 10mm; }
-  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  body { font-family: 'Segoe UI', Arial, sans-serif; margin: 0; color: #23211c; }
-  .sheet-head { text-align: center; margin-bottom: 8px; }
-  .sheet-head h1 { font-size: 15px; margin: 0; letter-spacing: 1px; }
-  .sheet-head p { margin: 2px 0 0; font-size: 11px; color: #555; }
-  .sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .bingo-ticket { background: var(--ticket); border-radius: 6px; padding: 9px 9px 7px; page-break-inside: avoid; box-shadow: 0 1px 4px rgba(0,0,0,0.25); }
-  .bingo-ticket.ROJO { --ticket: #b3352c; } .bingo-ticket.VERDE { --ticket: #1e7a46; }
-  .bingo-ticket.NEGRO15, .bingo-ticket.NEGRO20 { --ticket: #26262a; }
-  .ticket-header { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-weight: 900; font-size: 31px; color: #fff; padding: 0 4px 7px; letter-spacing: 2px; text-shadow: 0 2px 0 rgba(0,0,0,0.18); font-family: Arial, sans-serif; }
-  .ticket-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; background: var(--ticket); border: 2px solid var(--ticket); }
-  .ticket-cell { background: #fff; aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 800; font-size: 21px; color: var(--ticket); font-family: Arial, sans-serif; }
-  .ticket-cell.free { font-size: 9.5px; color: #96771f; letter-spacing: 0.4px; text-align: center; line-height: 1.15; padding: 2px; }
-  .ticket-cell .folio-tag { font-size: 11px; font-weight: 800; color: var(--ticket); margin-top: 1px; }
-  .ticket-footer { display: flex; justify-content: space-between; align-items: center; padding: 7px 4px 1px; font-size: 10px; color: #fff; }
-  .ticket-brand { font-weight: 700; letter-spacing: 1px; }
-  .ticket-folio { font-weight: 800; font-size: 13px; }
-  .ticket-code { font-weight: 700; opacity: 0.85; }
-  @media print { .sheet-head { display: none; } }
-</style></head>
-<body>
-  <div class="sheet-head"><h1>BOLA DE ORO BINGO — ${typeLabel}</h1><p>Serie ${serie} · Folios ${String(from).padStart(4, '0')} al ${String(to).padStart(4, '0')} · En el diálogo elige «Guardar como PDF» o imprime directo. Esta franja no sale en la impresión.</p></div>
-  <div class="sheet">${cards}</div>
-  <script>window.onload = function() { setTimeout(function() { window.print(); }, 350); };<\/script>
-</body></html>`);
-  win.document.close();
-  msg.textContent = `Hoja generada: ${to - from + 1} cartones ${typeLabel} (serie ${serie}, folios ${from}–${to}).`;
-}
+/* El Banco de Cartones vive en js/banco.js (se carga antes que este archivo). */
 
 /* ================= TOMBOLA =================
    Esfera de cristal con las 75 bolas mezclandose en vivo (canvas).
@@ -2234,6 +2049,12 @@ document.querySelectorAll('.color-option').forEach(btn => {
 document.getElementById('folioStart').addEventListener('input', updateRangePreview);
 document.getElementById('folioEnd').addEventListener('input', updateRangePreview);
 document.getElementById('btnAddRange').addEventListener('click', registerPhysicalRange);
+const btnRegOp = document.getElementById('btnRegisterOperator');
+if (btnRegOp) btnRegOp.addEventListener('click', registerOperator);
+const btnActOp = document.getElementById('btnActivateOperator');
+if (btnActOp) btnActOp.addEventListener('click', activateOperator);
+const btnCloseOp = document.getElementById('btnCloseOperator');
+if (btnCloseOp) btnCloseOp.addEventListener('click', closeOperator);
 const btnAddSellerEl = document.getElementById('btnAddSeller');
 if (btnAddSellerEl) btnAddSellerEl.addEventListener('click', addSeller);
 const btnAddSoldEl = document.getElementById('btnAddSoldRange');
